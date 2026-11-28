@@ -2,7 +2,7 @@
 
 All customer-visible changes to the Authbound public SDK are recorded here.
 
-## 0.5.0 - Unreleased
+## Unreleased
 
 ### Changes
 
@@ -12,6 +12,8 @@ All customer-visible changes to the Authbound public SDK are recorded here.
   list (`VerificationFailureReasonSchema`) and never carries a claim value, an
   issuer, a URL or a message. Earlier contract revisions never return it, so
   older SDK versions keep working unchanged.
+
+## 0.5.0 - Unreleased
 
 `0.5.0-rc.0` is a release candidate of these changes, published under the npm
 `next` tag. `latest` stays on 0.4.0 until 0.5.0 is released.
