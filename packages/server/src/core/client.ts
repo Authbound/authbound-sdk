@@ -41,7 +41,6 @@ import {
   StationVerificationListSchema,
   StationVerificationSchema,
   TERMINAL_VERIFICATION_PROGRESS_STATUSES,
-  type VerificationFlow,
   PublicVerificationListSchema as VerificationListSchema,
   type VerificationProgressStatus,
   VerificationProgressStatusSchema,
@@ -543,14 +542,6 @@ export interface CreateVerificationOptions {
   providerOptions?: VerificationProviderOptions;
 
   /**
-   * `same_device` binds the verification to the browser that starts it (HAIP 1.0 section 5.1):
-   * the wallet returns the user with `#response_code=...` in the URL fragment, and the
-   * verification stays `processing` until that code is handed in with `redeemResponseCode`.
-   * Omit it for QR codes scanned on another device.
-   */
-  flow?: VerificationFlow;
-
-  /**
    * Idempotency key for safe retries.
    */
   idempotencyKey?: string;
@@ -635,7 +626,6 @@ export interface Verification {
   expiresAt?: string;
   terminalAt?: string;
   failureCode?: string;
-  flow?: VerificationFlow;
   clientToken?: string;
   clientAction?: VerificationClientAction;
   verificationUrl?: string;
@@ -656,7 +646,6 @@ export interface VerificationStatus {
   status: PublicVerificationStatus;
   failureCode?: string;
   clientAction?: VerificationClientAction;
-  flow?: VerificationFlow;
 }
 
 export interface SignedVerificationResult {
@@ -1050,7 +1039,6 @@ function mapVerification(
     expiresAt: raw.expires_at ?? undefined,
     terminalAt: raw.terminal_at ?? undefined,
     failureCode: raw.failure_code ?? undefined,
-    flow: raw.flow,
     clientAction: mapClientAction(raw.client_action),
     verificationUrl: raw.verification_url ?? undefined,
     customerUserRef: raw.customer_user_ref ?? undefined,
@@ -1101,7 +1089,6 @@ function mapVerificationStatus(
     status,
     failureCode: raw.failure_code ?? undefined,
     clientAction: mapClientAction(raw.client_action),
-    flow: raw.flow,
   };
 }
 
@@ -2066,7 +2053,6 @@ class VerificationsApi {
       ...(options.metadata && { metadata: options.metadata }),
       ...(provider && { provider }),
       ...(providerOptions && { provider_options: providerOptions }),
-      ...(options.flow && { flow: options.flow }),
     };
 
     const response = await this.client.request<unknown>(
@@ -2166,28 +2152,6 @@ class VerificationsApi {
       }
     );
 
-    return parseApiResponse(
-      VerificationStatusSchema,
-      response,
-      mapVerificationStatus
-    );
-  }
-
-  /**
-   * Hand in the `response_code` the wallet returned to the browser of a `same_device`
-   * verification, with the secret key. A wrong, used, expired or foreign code rejects with a
-   * 400 `validation_error` whose `param` is `response_code`.
-   */
-  async redeemResponseCode(
-    verificationId: string,
-    responseCode: string
-  ): Promise<VerificationStatus> {
-    assertNonEmpty(responseCode, "responseCode");
-    const response = await this.client.request<unknown>(
-      "POST",
-      `/v1/verifications/${encodePathSegment(verificationId)}/response_code`,
-      { response_code: responseCode }
-    );
     return parseApiResponse(
       VerificationStatusSchema,
       response,

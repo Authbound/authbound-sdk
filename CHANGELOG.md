@@ -6,18 +6,6 @@ All customer-visible changes to the Authbound public SDK are recorded here.
 
 ### Changes
 
-- Send API contract revision `v1.2026-12-02.1`, which adds same-device
-  verifications. Create one with `flow: "same_device"` to bind it to the
-  browser that starts it (HAIP 1.0 section 5.1). The wallet returns the user
-  with `#response_code=...` in the URL fragment, and the verification stays
-  `processing` until that code is handed in: from the browser with
-  `client.redeemResponseCode(verificationId, clientToken, code)` in
-  `@authbound/core` (read the code with `readResponseCodeFromFragment`), or from
-  your server with `client.verifications.redeemResponseCode(verificationId,
-  code)` in `@authbound/server`. A wrong, used or expired code rejects with the
-  API's 400 `validation_error`. Verifications and status objects carry
-  `flow: "same_device"` when set, and a code never handed in ends the
-  verification `expired` with `failure_reason: "return_not_completed"`.
 - Send API contract revision `v1.2026-11-28.1`. A verification can now carry
   `failure_reason`, which says which check failed (`status: "failed"`) or why
   it expired (`request_not_fetched`, `wallet_no_response`). It is a closed

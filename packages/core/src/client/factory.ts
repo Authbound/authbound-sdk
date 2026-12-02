@@ -184,18 +184,6 @@ export interface AuthboundClient {
   ): Promise<VerificationStatusResponse>;
 
   /**
-   * Hand in the `response_code` the wallet returned to this browser for a `same_device`
-   * verification (read it with `readResponseCodeFromFragment`). The verification stays
-   * `processing` until the code is accepted. A wrong, used or expired code rejects with the
-   * API's 400 `validation_error` (`details.param` is `response_code`).
-   */
-  redeemResponseCode(
-    verificationId: VerificationId,
-    clientToken: ClientToken,
-    responseCode: string
-  ): Promise<VerificationStatusResponse>;
-
-  /**
    * Finalize a verified browser session through your server.
    *
    * The server verifies the client token/status and sets an HttpOnly cookie.
@@ -224,23 +212,6 @@ export interface AuthboundClient {
 // ============================================================================
 // Client Factory
 // ============================================================================
-
-function parseStatusSnapshot(data: unknown): VerificationStatusResponse {
-  const parsed = PublicVerificationStatusSnapshotSchema.safeParse(data);
-  if (!parsed.success) {
-    throw new AuthboundError(
-      "internal_error",
-      "Invalid verification status response",
-      {
-        details: { issues: parsed.error.issues },
-      }
-    );
-  }
-
-  return {
-    status: projectVerificationStatusForUi(parsed.data.status),
-  };
-}
 
 /**
  * Create an Authbound client for browser use.
@@ -436,21 +407,22 @@ export function createClient(config: AuthboundClientConfig): AuthboundClient {
           },
         }
       );
-      return parseStatusSnapshot(response.data);
-    },
-
-    async redeemResponseCode(verificationId, clientToken, responseCode) {
-      const response = await httpClient.post<unknown>(
-        `/v1/verifications/${verificationId}/response_code`,
-        { response_code: responseCode },
-        {
-          token: clientToken,
-          headers: {
-            "x-authbound-publishable-key": resolvedConfig.publishableKey,
-          },
-        }
+      const parsed = PublicVerificationStatusSnapshotSchema.safeParse(
+        response.data
       );
-      return parseStatusSnapshot(response.data);
+      if (!parsed.success) {
+        throw new AuthboundError(
+          "internal_error",
+          "Invalid verification status response",
+          {
+            details: { issues: parsed.error.issues },
+          }
+        );
+      }
+
+      return {
+        status: projectVerificationStatusForUi(parsed.data.status),
+      };
     },
 
     async finalizeVerification(verificationId, clientToken) {
