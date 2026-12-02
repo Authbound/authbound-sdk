@@ -4,6 +4,7 @@ import {
   ProviderPreferenceSchema,
   PublicCreateVerificationResponseSchema,
   PublicVerificationSchema,
+  PublicVerificationStatusSnapshotSchema,
   projectVerificationStatusForUi,
   VerificationProgressStatusSchema,
 } from "../verification-contract";
@@ -101,6 +102,56 @@ describe("public verification contract module", () => {
         failure_reason: "credential_revoked",
       }).success
     ).toBe(true);
+  });
+
+  it("accepts the same_device flow and the return_not_completed expiry reason", () => {
+    const processing = {
+      object: "verification",
+      id: "vrf_same_device",
+      status: "processing",
+      policy_id: "pol_age_over_18_authbound_v1",
+      provider: "eudi",
+      env_mode: "test",
+      created_at: "2026-12-02T10:00:00.000Z",
+      expires_at: "2026-12-02T10:15:00.000Z",
+      flow: "same_device",
+    };
+    expect(PublicVerificationSchema.safeParse(processing).success).toBe(true);
+    expect(
+      PublicCreateVerificationResponseSchema.safeParse({
+        ...processing,
+        client_token: "ct",
+      }).success
+    ).toBe(true);
+    expect(
+      PublicVerificationSchema.safeParse({
+        ...processing,
+        status: "expired",
+        failure_reason: "return_not_completed",
+      }).success
+    ).toBe(true);
+    expect(
+      PublicVerificationSchema.safeParse({
+        ...processing,
+        flow: "cross_device",
+      }).success
+    ).toBe(false);
+
+    const status = {
+      object: "verification_status",
+      id: "vrf_same_device",
+      status: "processing",
+      flow: "same_device",
+    };
+    expect(
+      PublicVerificationStatusSnapshotSchema.safeParse(status).success
+    ).toBe(true);
+    expect(
+      PublicVerificationStatusSnapshotSchema.safeParse({
+        ...status,
+        flow: "cross_device",
+      }).success
+    ).toBe(false);
   });
 
   it("requires OpenAPI-required public verification fields", () => {
