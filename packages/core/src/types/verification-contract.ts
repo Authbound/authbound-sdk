@@ -60,10 +60,19 @@ export const VerificationFailureReasonSchema = z.enum([
   "unregistered_error",
   "request_not_fetched",
   "wallet_no_response",
+  "return_not_completed",
 ]);
 export type VerificationFailureReason = z.infer<
   typeof VerificationFailureReasonSchema
 >;
+
+/**
+ * `same_device` binds a verification to the browser that starts it (HAIP 1.0 section 5.1, OpenID4VP
+ * 1.0 sections 8.2 and 14.2): the wallet returns the user with `#response_code=...`, and the
+ * verification stays `processing` until that code is handed in. Contract revision `v1.2026-12-02.1`.
+ */
+export const VerificationFlowSchema = z.enum(["same_device"]);
+export type VerificationFlow = z.infer<typeof VerificationFlowSchema>;
 
 export const VerificationProgressStatusSchema = z.enum([
   "created",
@@ -277,6 +286,7 @@ export const PublicVerificationSchema = z
     terminal_at: z.string().nullish(),
     failure_code: VerificationFailureCodeSchema.nullish(),
     failure_reason: VerificationFailureReasonSchema.nullish(),
+    flow: VerificationFlowSchema.optional(),
     client_action: VerificationClientActionSchema.nullish(),
     verification_url: z.string().nullish(),
     customer_user_ref: z.string().nullish(),
@@ -309,6 +319,7 @@ export const PublicVerificationStatusSnapshotSchema = z
     status: VerificationProgressStatusSchema,
     failure_code: VerificationFailureCodeSchema.nullish(),
     client_action: VerificationClientActionSchema.nullish(),
+    flow: VerificationFlowSchema.optional(),
   })
   .strict()
   .superRefine((value, context) => {

@@ -109,6 +109,103 @@ describe("AuthboundClient verifications API", () => {
     });
   });
 
+  it("creates a same-device verification and maps its flow", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({ ...verificationResponse, flow: "same_device" }, 201)
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await createClient().verifications.create({
+      policyId: "pol_authbound_pension_v1",
+      flow: "same_device",
+    });
+
+    expect(result.flow).toBe("same_device");
+    const [, request] = fetchMock.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(JSON.parse(request.body as string)).toEqual({
+      policy_id: "pol_authbound_pension_v1",
+      flow: "same_device",
+    });
+  });
+
+  it("redeems a same-device response code with the secret key", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({
+        object: "verification_status",
+        id: "vrf_123",
+        status: "verified",
+        flow: "same_device",
+      })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const status = await createClient().verifications.redeemResponseCode(
+      "vrf_123",
+      "rc_secret_123"
+    );
+
+    expect(status).toEqual({
+      object: "verification_status",
+      id: "vrf_123",
+      status: "verified",
+      flow: "same_device",
+    });
+    const [url, request] = fetchMock.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(url).toBe(`${apiUrl}/v1/verifications/vrf_123/response_code`);
+    expect(request.method).toBe("POST");
+    expect(request.headers).toMatchObject({ "X-Authbound-Key": apiKey });
+    expect(request.headers).not.toHaveProperty("Authorization");
+    expect(JSON.parse(request.body as string)).toEqual({
+      response_code: "rc_secret_123",
+    });
+  });
+
+  it("surfaces a refused response code as the API error without the code", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse(
+          {
+            object: "error",
+            code: "validation_error",
+            message: "The response code is not valid for this verification",
+            param: "response_code",
+          },
+          400
+        )
+      )
+    );
+    const debugLog = vi.spyOn(console, "error").mockImplementation(() => {});
+    const client = new AuthboundClient({ apiKey, apiUrl, debug: true });
+
+    const error = await client.verifications
+      .redeemResponseCode("vrf_123", "rc_secret_123")
+      .catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(AuthboundClientError);
+    expect(error).toMatchObject({ code: "validation_error", statusCode: 400 });
+    expect(String(error)).not.toContain("rc_secret_123");
+    expect(JSON.stringify(error)).not.toContain("rc_secret_123");
+    expect(JSON.stringify(debugLog.mock.calls)).not.toContain("rc_secret_123");
+    debugLog.mockRestore();
+  });
+
+  it("rejects an empty response code before calling the API", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      createClient().verifications.redeemResponseCode("vrf_123", " ")
+    ).rejects.toMatchObject({ code: "VALIDATION_ERROR", statusCode: 400 });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("maps EUDI provider options to the public REST contract", async () => {
     const fetchMock = vi.fn(async () =>
       jsonResponse(verificationResponse, 201)
