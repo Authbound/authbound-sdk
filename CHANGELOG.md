@@ -8,9 +8,10 @@ All customer-visible changes to the Authbound public SDK are recorded here.
 
 - `CreateOpenId4VcIssuanceOfferOptions` removes `Deferred` from `issuanceMode`
   and `haip://` from `urlScheme`. Use `InTime` when specifying a mode.
-  HAIP 1.0 §4.2 specifies `haip-vci://`. For a current customer-controlled
-  deployment, use `openid-credential-offer://`. Existing hosted `Deferred`
-  offers remain readable.
+  When migrating from `haip://`, use `openid-credential-offer://` on both
+  customer-controlled deployments and the legacy hosted gateway. HAIP 1.0
+  §4.2 specifies `haip-vci://`, but no Authbound deployment accepts it yet.
+  Existing hosted `Deferred` offers remain readable.
 - `apiUrl` is required. The built-in `https://api.authbound.io` default is
   gone: a key works only on the host that issued it, so the default sent test
   keys to a host that refused them. Every package reports the same codes:

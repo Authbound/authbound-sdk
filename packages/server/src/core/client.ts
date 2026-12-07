@@ -1144,7 +1144,11 @@ export interface CreateOpenId4VcIssuanceOfferOptions {
   issuanceMode?: "InTime";
   credentialValiditySeconds?: number;
   txCode?: string;
-  /** HAIP 1.0 §4.2 specifies `haip-vci://`. Current customer-controlled deployments accept only `openid-credential-offer://`. */
+  /**
+   * Use `openid-credential-offer://` on customer-controlled deployments and the
+   * legacy hosted gateway when migrating from `haip://`. HAIP 1.0 §4.2 specifies
+   * `haip-vci://`, but no Authbound deployment accepts it yet.
+   */
   urlScheme?: "openid-credential-offer://" | "haip-vci://";
   metadata?: Record<string, unknown>;
   idempotencyKey?: string;
