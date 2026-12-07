@@ -1137,9 +1137,15 @@ export type OpenId4VcIssuanceOffer = z.infer<
 export type OpenId4VcIssuanceList = z.infer<typeof OpenId4VcIssuanceListSchema>;
 
 export interface CreateOpenId4VcIssuanceOfferOptions {
-  /** Required on customer-controlled deployments, which return HTTP 400 when omitted. */
+  /**
+   * Required on customer-controlled deployments, which return HTTP 400 when omitted.
+   * The hosted gateway requires exactly one of `credentialDefinitionId` or `vct`.
+   */
   credentialDefinitionId?: string;
-  /** The hosted gateway accepts a VCT alone. On customer-controlled deployments it must accompany the matching definition ID. */
+  /**
+   * On customer-controlled deployments, a VCT must accompany the matching definition ID.
+   * The hosted gateway accepts a VCT alone and returns HTTP 400 if both identifiers are supplied.
+   */
   vct?: string;
   claims: Record<string, unknown>;
   grantType?: "pre_authorized_code" | "authorization_code";
