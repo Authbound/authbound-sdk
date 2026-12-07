@@ -6,11 +6,11 @@ All customer-visible changes to the Authbound public SDK are recorded here.
 
 ### Breaking changes
 
-- `@authbound/server` issuance offers now support only `InTime` mode and use
-  `haip-vci://` for HAIP offers. For Edge, use `openid-credential-offer://`
-  and a credential definition ID. You can also send its matching VCT and
-  specify `credentialValiditySeconds`.
-
+- `CreateOpenId4VcIssuanceOfferOptions` removes `Deferred` from `issuanceMode`
+  and `haip://` from `urlScheme`. Use `InTime` when specifying a mode.
+  HAIP 1.0 §4.2 specifies `haip-vci://`. For a current customer-controlled
+  deployment, use `openid-credential-offer://`. Existing hosted `Deferred`
+  offers remain readable.
 - `apiUrl` is required. The built-in `https://api.authbound.io` default is
   gone: a key works only on the host that issued it, so the default sent test
   keys to a host that refused them. Every package reports the same codes:
@@ -67,6 +67,11 @@ All customer-visible changes to the Authbound public SDK are recorded here.
 
 ### Changes
 
+- `createOffer` now requires at least one of `credentialDefinitionId` or
+  `vct`, replacing the exactly-one rule. A customer-controlled deployment
+  requires the definition ID and accepts its matching VCT alongside it.
+- `createOffer` accepts `credentialValiditySeconds` to set the credential
+  lifetime for an individual offer.
 - The secret key is a private field of `AuthboundClient`: `console.log`,
   `util.inspect` and `JSON.stringify` of a client no longer show it.
 - `@authbound/server` exports `PolicyPresets` and `PolicyId`, so code that

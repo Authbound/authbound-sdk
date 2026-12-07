@@ -13,6 +13,7 @@ import type {
   CreateCoreCredentialDefinitionOptions,
   CreateCredentialDefinitionDraftOptions,
   CreateCredentialDefinitionOptions,
+  CreateOpenId4VcIssuanceOfferOptions,
   CredentialDefinition,
   DraftCredentialDefinition,
   PublishedCredentialDefinition,
@@ -735,7 +736,13 @@ describe("AuthboundClient issuer APIs", () => {
     expect(offer.id).toBe("iss_123");
   });
 
-  it("rejects a deferred issuance response", async () => {
+  it("excludes the legacy HAIP scheme from createOffer options", () => {
+    const options = { urlScheme: "haip://", claims: {} } as const;
+    // @ts-expect-error The HAIP issuance scheme is haip-vci://.
+    expectTypeOf(options).toExtend<CreateOpenId4VcIssuanceOfferOptions>();
+  });
+
+  it("reads legacy hosted deferred issuances", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () =>
@@ -745,7 +752,7 @@ describe("AuthboundClient issuer APIs", () => {
 
     await expect(
       createClient().openId4Vc.issuance.get("iss_123")
-    ).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
+    ).resolves.toMatchObject({ issuanceMode: "Deferred" });
   });
 
   it("creates an OpenID4VC issuance offer and sends idempotency as a header", async () => {

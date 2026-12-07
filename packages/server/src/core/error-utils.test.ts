@@ -1,7 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { sanitizeError } from "./error-utils";
+import { redactSensitiveText, sanitizeError } from "./error-utils";
 
 describe("error sanitization", () => {
+  it.each([
+    "haip-vci",
+    "haip-vp",
+    "haip",
+  ])("redacts the entire %s URI in error text", (scheme) => {
+    expect(
+      redactSensitiveText(
+        `Failed to open ${scheme}://wallet/session/abc123 during handoff`
+      )
+    ).toBe("Failed to open [redacted] during handoff");
+  });
+
   it("redacts secret-bearing object keys from debug error causes", () => {
     const leakedClientToken = "debug_client_token_secret";
     const leakedOfferUri =

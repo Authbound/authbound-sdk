@@ -37,7 +37,7 @@ const SENSITIVE_TEXT_PATTERNS = [
   /\bsk_(?:test|live)_[A-Za-z0-9._~-]+/gi,
   /\bwhsec_[A-Za-z0-9._~-]+/gi,
   /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi,
-  /\b(?:openid4vp|openid-credential-offer|haip):\/\/\S+/gi,
+  /\b(?:openid4vp|openid-credential-offer|haip(?:-vci|-vp)?):\/\/\S+/gi,
 ] as const;
 
 export function redactSensitiveText(value: string): string {

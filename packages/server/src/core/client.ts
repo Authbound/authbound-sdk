@@ -706,7 +706,7 @@ const OpenId4VcIssuanceOfferSchema = z.object({
   credentialStatus: z.enum(["valid", "revoked"]).nullable().optional(),
   revokedAt: z.string().nullable().optional(),
   credentialIssuer: z.string(),
-  issuanceMode: z.literal("InTime"),
+  issuanceMode: z.enum(["InTime", "Deferred"]),
   txCodeRequired: z.boolean(),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -1144,6 +1144,7 @@ export interface CreateOpenId4VcIssuanceOfferOptions {
   issuanceMode?: "InTime";
   credentialValiditySeconds?: number;
   txCode?: string;
+  /** HAIP 1.0 §4.2 specifies `haip-vci://`. Current customer-controlled deployments accept only `openid-credential-offer://`. */
   urlScheme?: "openid-credential-offer://" | "haip-vci://";
   metadata?: Record<string, unknown>;
   idempotencyKey?: string;
