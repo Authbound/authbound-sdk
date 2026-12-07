@@ -160,7 +160,7 @@ const offer = await authbound.openId4Vc.issuance.createOffer({
 return offer.offerUri;
 ```
 
-`metadata` is authenticated management metadata, not wallet-discoverable issuer or credential metadata. Keep secrets and personal data in issuance `claims` or private application storage, not in definition titles, aliases, labels, rendering, or metadata. `rendering` supports only six-digit colors and Authbound-owned presets, not arbitrary SVG, HTML, CSS, or customer templates.
+Offer `metadata` is accepted by the hosted gateway only. Customer-controlled deployments reject it. `metadata` is authenticated management metadata, not wallet-discoverable issuer or credential metadata. Keep secrets and personal data in issuance `claims` or private application storage, not in definition titles, aliases, labels, rendering, or metadata. `rendering` supports only six-digit colors and Authbound-owned presets, not arbitrary SVG, HTML, CSS, or customer templates.
 
 `authbound.issuer.credentialDefinitions.create()` creates and returns a published definition. Use `authbound.issuer.credentialDefinitions.createDraft()` followed by `authbound.issuer.credentialDefinitions.publish()` only when you intentionally stage a definition.
 

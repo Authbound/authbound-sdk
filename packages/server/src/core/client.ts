@@ -1845,18 +1845,28 @@ function encodePathSegment(value: string): string {
 function assertCreateOfferIdentifier(
   options: CreateOpenId4VcIssuanceOfferOptions
 ): void {
-  if (!(options.credentialDefinitionId?.trim() || options.vct?.trim())) {
+  const { credentialDefinitionId, vct } = options;
+  const hasId =
+    typeof credentialDefinitionId === "string" &&
+    credentialDefinitionId.trim() !== "";
+  const hasVct = typeof vct === "string" && vct.trim() !== "";
+  if (!(hasId || hasVct)) {
     throw new AuthboundClientError(
       "At least one of credentialDefinitionId or vct is required",
       "VALIDATION_ERROR",
       400
     );
   }
-  if (options.credentialDefinitionId !== undefined) {
-    assertNonEmpty(options.credentialDefinitionId, "credentialDefinitionId");
-  }
-  if (options.vct !== undefined) {
-    assertNonEmpty(options.vct, "vct");
+  if (
+    (credentialDefinitionId !== undefined && !hasId) ||
+    (vct !== undefined && !hasVct)
+  ) {
+    const field = hasId ? "vct" : "credentialDefinitionId";
+    throw new AuthboundClientError(
+      `${field} must be a nonblank string`,
+      "VALIDATION_ERROR",
+      400
+    );
   }
 }
 
@@ -2459,6 +2469,7 @@ class OpenId4VcIssuanceApi {
     return parseApiResponse(OpenId4VcIssuanceOfferSchema, response);
   }
 
+  /** Hosted gateway only. Customer-controlled deployments reject updates to existing offers. */
   async update(
     issuanceId: string,
     options: UpdateOpenId4VcIssuanceOptions

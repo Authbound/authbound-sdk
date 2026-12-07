@@ -23,7 +23,6 @@ if (credentialDefinitionId !== ownedCredentialDefinitionId) {
 }
 
 const employee = {
-  id: "employee_123",
   givenName: "Sergio",
   familyName: "Jack",
   employeeNumber: "E-1001",
@@ -51,9 +50,6 @@ async function createWalletOffer() {
     credentialDefinitionId: definition.credentialDefinitionId,
     claims: employeeClaims(employee),
     issuanceMode: "InTime",
-    metadata: {
-      employeeId: employee.id,
-    },
   });
 }
 

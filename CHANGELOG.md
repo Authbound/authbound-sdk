@@ -6,6 +6,8 @@ All customer-visible changes to the Authbound public SDK are recorded here.
 
 ### Breaking changes
 
+- `createOffer` rejects a blank `credentialDefinitionId` or `vct`, including
+  when the other identifier is valid.
 - `createOffer` requires an `idempotencyKey` and sends it in the
   `Idempotency-Key` header. Reuse the same key when retrying the same offer.
 - `CreateOpenId4VcIssuanceOfferOptions` removes `Deferred` from `issuanceMode`

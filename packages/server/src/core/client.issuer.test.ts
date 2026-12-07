@@ -743,10 +743,39 @@ describe("AuthboundClient issuer APIs", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("requires an idempotency key before creating an offer", async () => {
+  it("rejects a null VCT alongside a valid definition ID", async () => {
     await expect(
-      // @ts-expect-error Offer creation requires an idempotency key.
       createClient().openId4Vc.issuance.createOffer({
+        credentialDefinitionId: "pension_credential_v1",
+        // @ts-expect-error Untyped callers can supply null.
+        vct: null,
+        claims: {},
+        idempotencyKey: "idem_123",
+      })
+    ).rejects.toMatchObject({
+      name: "AuthboundClientError",
+      code: "VALIDATION_ERROR",
+      statusCode: 400,
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  const invalidKeys: Pick<
+    CreateOpenId4VcIssuanceOfferOptions,
+    "idempotencyKey"
+  >[] = [
+    // @ts-expect-error Offer creation requires an idempotency key.
+    {},
+    { idempotencyKey: "" },
+    { idempotencyKey: "  " },
+  ];
+
+  it.each(
+    invalidKeys
+  )("requires a nonblank idempotency key before creating an offer", async (key) => {
+    await expect(
+      createClient().openId4Vc.issuance.createOffer({
+        ...key,
         vct: "example",
         claims: {},
       })
