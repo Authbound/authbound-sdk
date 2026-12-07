@@ -15,7 +15,8 @@ All customer-visible changes to the Authbound public SDK are recorded here.
   When migrating from `haip://`, use `openid-credential-offer://` on both
   customer-controlled deployments and the legacy hosted gateway. HAIP 1.0
   §4.2 specifies `haip-vci://`, but no Authbound deployment accepts it yet.
-  Existing hosted `Deferred` offers remain readable.
+  `createOffer` rejects any supplied scheme other than `openid-credential-offer://`
+  before sending the request. Existing hosted `Deferred` offers remain readable.
 - `apiUrl` is required. The built-in `https://api.authbound.io` default is
   gone: a key works only on the host that issued it, so the default sent test
   keys to a host that refused them. Every package reports the same codes:

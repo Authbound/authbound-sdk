@@ -686,6 +686,27 @@ describe("AuthboundClient issuer APIs", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it.each([
+    "haip://",
+    "haip-vci://",
+    "",
+  ] as const)("rejects unsupported offer scheme %j before fetching", async (urlScheme) => {
+    await expect(
+      createClient().openId4Vc.issuance.createOffer({
+        credentialDefinitionId: "pension_credential_v1",
+        claims: {},
+        idempotencyKey: "idem_123",
+        // @ts-expect-error JavaScript callers can supply unsupported schemes.
+        urlScheme,
+      })
+    ).rejects.toMatchObject({
+      name: "AuthboundClientError",
+      code: "VALIDATION_ERROR",
+      statusCode: 400,
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("sends both identifiers with the supported offer scheme", async () => {
     const fetchMock = vi.fn(async (_url: string, _request: RequestInit) =>
       jsonResponse(offerResponse)

@@ -1137,7 +1137,9 @@ export type OpenId4VcIssuanceOffer = z.infer<
 export type OpenId4VcIssuanceList = z.infer<typeof OpenId4VcIssuanceListSchema>;
 
 export interface CreateOpenId4VcIssuanceOfferOptions {
+  /** Required on customer-controlled deployments, which return HTTP 400 when omitted. */
   credentialDefinitionId?: string;
+  /** The hosted gateway accepts a VCT alone. On customer-controlled deployments it must accompany the matching definition ID. */
   vct?: string;
   claims: Record<string, unknown>;
   grantType?: "pre_authorized_code" | "authorization_code";
@@ -2438,6 +2440,16 @@ class OpenId4VcIssuanceApi {
     assertCreateOfferIdentifier(options);
     const { idempotencyKey, ...body } = options;
     assertNonEmpty(idempotencyKey ?? "", "idempotencyKey");
+    if (
+      body.urlScheme !== undefined &&
+      body.urlScheme !== "openid-credential-offer://"
+    ) {
+      throw new AuthboundClientError(
+        "urlScheme must be openid-credential-offer://",
+        "VALIDATION_ERROR",
+        400
+      );
+    }
     const response = await this.client.request<unknown>(
       "POST",
       "/v1/openid4vc/issuance/offer",

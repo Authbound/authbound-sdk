@@ -150,10 +150,6 @@ const offer = await authbound.openId4Vc.issuance.createOffer({
   credentialDefinitionId: definition.credentialDefinitionId,
   claims,
   issuanceMode: "InTime",
-  metadata: {
-    userRef: "user_123",
-    recordRef: "pension_record_456",
-  },
   idempotencyKey: `pension_record_456:${definition.credentialDefinitionId}`,
 });
 
@@ -164,7 +160,7 @@ Offer `metadata` is accepted by the hosted gateway only. Customer-controlled dep
 
 `authbound.issuer.credentialDefinitions.create()` creates and returns a published definition. Use `authbound.issuer.credentialDefinitions.createDraft()` followed by `authbound.issuer.credentialDefinitions.publish()` only when you intentionally stage a definition.
 
-On the hosted gateway, you can also create an offer by `vct` when you want the issuer to resolve the configured definition:
+The SDK forwards offers that identify a definition by `vct` alone. The hosted gateway accepts this form. Customer-controlled deployments require `credentialDefinitionId` and return HTTP 400 if you omit it.
 
 ```ts
 await authbound.openId4Vc.issuance.createOffer({
