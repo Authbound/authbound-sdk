@@ -706,7 +706,7 @@ const OpenId4VcIssuanceOfferSchema = z.object({
   credentialStatus: z.enum(["valid", "revoked"]).nullable().optional(),
   revokedAt: z.string().nullable().optional(),
   credentialIssuer: z.string(),
-  issuanceMode: z.enum(["InTime", "Deferred"]),
+  issuanceMode: z.literal("InTime"),
   txCodeRequired: z.boolean(),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -1141,9 +1141,10 @@ export interface CreateOpenId4VcIssuanceOfferOptions {
   vct?: string;
   claims: Record<string, unknown>;
   grantType?: "pre_authorized_code" | "authorization_code";
-  issuanceMode?: "InTime" | "Deferred";
+  issuanceMode?: "InTime";
+  credentialValiditySeconds?: number;
   txCode?: string;
-  urlScheme?: "openid-credential-offer://" | "haip://";
+  urlScheme?: "openid-credential-offer://" | "haip-vci://";
   metadata?: Record<string, unknown>;
   idempotencyKey?: string;
 }
@@ -1842,11 +1843,9 @@ function encodePathSegment(value: string): string {
 function assertCreateOfferIdentifier(
   options: CreateOpenId4VcIssuanceOfferOptions
 ): void {
-  const hasCredentialDefinitionId = !!options.credentialDefinitionId;
-  const hasVct = !!options.vct;
-  if (hasCredentialDefinitionId === hasVct) {
+  if (!(options.credentialDefinitionId?.trim() || options.vct?.trim())) {
     throw new AuthboundClientError(
-      "Exactly one of credentialDefinitionId or vct is required",
+      "At least one of credentialDefinitionId or vct is required",
       "VALIDATION_ERROR",
       400
     );

@@ -685,6 +685,69 @@ describe("AuthboundClient issuer APIs", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it.each([
+    "openid-credential-offer://",
+    "haip-vci://",
+  ] as const)("sends both credential identifiers with the %s scheme", async (urlScheme) => {
+    const fetchMock = vi.fn(async (_url: string, _request: RequestInit) =>
+      jsonResponse(offerResponse)
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const options = {
+      credentialDefinitionId: "pension_credential_v1",
+      vct: "urn:vc:authbound:pension:1.0",
+      claims: {},
+      issuanceMode: "InTime",
+      urlScheme,
+      credentialValiditySeconds: 3600,
+    } as const;
+
+    const result = await createClient().openId4Vc.issuance.createOffer(options);
+
+    const request = fetchMock.mock.calls[0]?.[1];
+    expect(JSON.parse(request?.body as string)).toEqual(options);
+    expect(result.issuanceMode).toBe("InTime");
+  });
+
+  it.each([
+    {},
+    { credentialDefinitionId: "  ", vct: " " },
+  ])("rejects an offer without a nonblank identifier before fetching", async (identifiers) => {
+    await expect(
+      createClient().openId4Vc.issuance.createOffer({
+        ...identifiers,
+        claims: {},
+      })
+    ).rejects.toMatchObject({
+      name: "AuthboundClientError",
+      code: "VALIDATION_ERROR",
+      statusCode: 400,
+      message: "At least one of credentialDefinitionId or vct is required",
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("accepts a VCT as the sole offer identifier", async () => {
+    const offer = await createClient().openId4Vc.issuance.createOffer({
+      vct: "urn:vc:authbound:pension:1.0",
+      claims: {},
+    });
+    expect(offer.id).toBe("iss_123");
+  });
+
+  it("rejects a deferred issuance response", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse({ ...offerResponse, issuanceMode: "Deferred" })
+      )
+    );
+
+    await expect(
+      createClient().openId4Vc.issuance.get("iss_123")
+    ).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
+  });
+
   it("creates an OpenID4VC issuance offer and sends idempotency as a header", async () => {
     const fetchMock = vi.fn(async () => jsonResponse(offerResponse));
     vi.stubGlobal("fetch", fetchMock);
@@ -937,6 +1000,7 @@ describe("AuthboundClient issuer APIs", () => {
       createClient().openId4Vc.issuance.createOffer({
         credentialDefinitionId: "event-ticket-admission-v1",
         claims: { event_id: "event_123", ticket_id: "ticket_123" },
+        // @ts-expect-error JavaScript callers can still send unsupported modes.
         issuanceMode: "Deferred",
       })
     ).rejects.toMatchObject({

@@ -213,26 +213,6 @@ await authbound.issuer.credentialDefinitions.archive(
 );
 ```
 
-## Deferred Issuance
-
-For deferred flows, create the offer first and patch claims before the wallet token is issued.
-
-```ts
-const offer = await authbound.openId4Vc.issuance.createOffer({
-  credentialDefinitionId: "pension_credential_v1",
-  claims: {},
-  issuanceMode: "Deferred",
-});
-
-await authbound.openId4Vc.issuance.update(offer.id, {
-  claims: {
-    Pension: {
-      startDate: "2025-02-01",
-    },
-  },
-});
-```
-
 ## Manage Issuance Offers
 
 ```ts

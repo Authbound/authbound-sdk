@@ -6,6 +6,11 @@ All customer-visible changes to the Authbound public SDK are recorded here.
 
 ### Breaking changes
 
+- `@authbound/server` issuance offers now support only `InTime` mode and use
+  `haip-vci://` for HAIP offers. For Edge, use `openid-credential-offer://`
+  and a credential definition ID. You can also send its matching VCT and
+  specify `credentialValiditySeconds`.
+
 - `apiUrl` is required. The built-in `https://api.authbound.io` default is
   gone: a key works only on the host that issued it, so the default sent test
   keys to a host that refused them. Every package reports the same codes:
