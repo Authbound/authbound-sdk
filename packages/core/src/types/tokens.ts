@@ -102,6 +102,6 @@ export const TOKEN_TTL = {
 } as const;
 
 /**
- * Token issuer for Authbound Gateway.
+ * Default token issuer (`iss`): the origin of the public Authbound API.
  */
 export const TOKEN_ISSUER = "https://api.authbound.io";
