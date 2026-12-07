@@ -707,14 +707,13 @@ describe("AuthboundClient issuer APIs", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("sends both identifiers with the supported offer scheme", async () => {
+  it("sends the definition ID with the supported offer scheme", async () => {
     const fetchMock = vi.fn(async (_url: string, _request: RequestInit) =>
       jsonResponse(offerResponse)
     );
     vi.stubGlobal("fetch", fetchMock);
     const options = {
       credentialDefinitionId: "pension_credential_v1",
-      vct: "urn:vc:authbound:pension:1.0",
       claims: {},
       issuanceMode: "InTime",
       urlScheme: "openid-credential-offer://",
@@ -732,44 +731,36 @@ describe("AuthboundClient issuer APIs", () => {
   });
 
   it.each([
-    {},
-    { credentialDefinitionId: "  ", vct: " " },
-  ])("rejects an offer without a nonblank identifier before fetching", async (identifiers) => {
+    undefined,
+    null,
+    "",
+    "  ",
+    42,
+  ])("requires a nonblank definition ID", async (credentialDefinitionId) => {
     await expect(
       createClient().openId4Vc.issuance.createOffer({
-        idempotencyKey: "idem_123",
-        ...identifiers,
+        // @ts-expect-error Untyped callers can omit or supply an invalid ID.
+        credentialDefinitionId,
         claims: {},
+        idempotencyKey: "idem_123",
       })
     ).rejects.toMatchObject({
       name: "AuthboundClientError",
       code: "VALIDATION_ERROR",
       statusCode: 400,
-      message: "At least one of credentialDefinitionId or vct is required",
     });
     expect(fetch).not.toHaveBeenCalled();
   });
 
   it.each([
-    { credentialDefinitionId: "  ", vct: "urn:vc:authbound:pension:1.0" },
-    { credentialDefinitionId: "pension_credential_v1", vct: " " },
-  ])("rejects a blank identifier alongside a valid identifier", async (identifiers) => {
+    {},
+    { credentialDefinitionId: "pension_credential_v1" },
+  ])("rejects the removed VCT option before fetching", async (identifier) => {
     await expect(
       createClient().openId4Vc.issuance.createOffer({
-        ...identifiers,
-        claims: {},
-        idempotencyKey: "idem_123",
-      })
-    ).rejects.toMatchObject({ code: "VALIDATION_ERROR", statusCode: 400 });
-    expect(fetch).not.toHaveBeenCalled();
-  });
-
-  it("rejects a null VCT alongside a valid definition ID", async () => {
-    await expect(
-      createClient().openId4Vc.issuance.createOffer({
-        credentialDefinitionId: "pension_credential_v1",
-        // @ts-expect-error Untyped callers can supply null.
-        vct: null,
+        ...identifier,
+        // @ts-expect-error The public createOffer API no longer accepts vct.
+        vct: "urn:vc:authbound:pension:1.0",
         claims: {},
         idempotencyKey: "idem_123",
       })
@@ -797,7 +788,7 @@ describe("AuthboundClient issuer APIs", () => {
     await expect(
       createClient().openId4Vc.issuance.createOffer({
         ...key,
-        vct: "example",
+        credentialDefinitionId: "pension_credential_v1",
         claims: {},
       })
     ).rejects.toMatchObject({
@@ -808,17 +799,9 @@ describe("AuthboundClient issuer APIs", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("accepts a VCT as the sole identifier for hosted gateway offers", async () => {
-    const offer = await createClient().openId4Vc.issuance.createOffer({
-      idempotencyKey: "idem_123",
-      vct: "urn:vc:authbound:pension:1.0",
-      claims: {},
-    });
-    expect(offer.id).toBe("iss_123");
-  });
-
   it("excludes the legacy HAIP scheme from createOffer options", () => {
     const options = {
+      credentialDefinitionId: "pension_credential_v1",
       urlScheme: "haip://",
       claims: {},
       idempotencyKey: "idem_123",
@@ -1114,7 +1097,7 @@ describe("AuthboundClient issuer APIs", () => {
     await expect(
       createClient().openId4Vc.issuance.createOffer({
         idempotencyKey: "idem_123",
-        vct: "urn:vc:authbound:pension:1.0",
+        credentialDefinitionId: "pension_credential_v1",
         claims: { Pension: { startDate: "2025-01-01" } },
       })
     ).rejects.toMatchObject({
@@ -1169,7 +1152,7 @@ describe("AuthboundClient issuer APIs", () => {
     try {
       await createClient().openId4Vc.issuance.createOffer({
         idempotencyKey: "idem_123",
-        vct: "urn:vc:authbound:pension:1.0",
+        credentialDefinitionId: "pension_credential_v1",
         claims: { Pension: { startDate: "2025-01-01" } },
       });
     } catch (error) {

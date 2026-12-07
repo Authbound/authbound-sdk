@@ -160,19 +160,7 @@ Offer `metadata` is accepted by the hosted gateway only. Customer-controlled dep
 
 `authbound.issuer.credentialDefinitions.create()` creates and returns a published definition. Use `authbound.issuer.credentialDefinitions.createDraft()` followed by `authbound.issuer.credentialDefinitions.publish()` only when you intentionally stage a definition.
 
-The SDK forwards offers that identify a definition by `vct` alone. The hosted gateway requires exactly one of `credentialDefinitionId` or `vct` and returns HTTP 400 if you send both. Customer-controlled deployments require `credentialDefinitionId` and return HTTP 400 if you omit it.
-
-```ts
-await authbound.openId4Vc.issuance.createOffer({
-  idempotencyKey: crypto.randomUUID(),
-  vct: "urn:vc:authbound:pension:1.0",
-  claims: {
-    Pension: {
-      startDate: "2025-01-01",
-    },
-  },
-});
-```
+Use the published definition’s `credentialDefinitionId` to create an offer.
 
 ## Manage Credential Definitions
 

@@ -1137,16 +1137,7 @@ export type OpenId4VcIssuanceOffer = z.infer<
 export type OpenId4VcIssuanceList = z.infer<typeof OpenId4VcIssuanceListSchema>;
 
 export interface CreateOpenId4VcIssuanceOfferOptions {
-  /**
-   * Required on customer-controlled deployments, which return HTTP 400 when omitted.
-   * The hosted gateway requires exactly one of `credentialDefinitionId` or `vct`.
-   */
-  credentialDefinitionId?: string;
-  /**
-   * On customer-controlled deployments, a VCT must accompany the matching definition ID.
-   * The hosted gateway accepts a VCT alone and returns HTTP 400 if both identifiers are supplied.
-   */
-  vct?: string;
+  credentialDefinitionId: string;
   claims: Record<string, unknown>;
   grantType?: "pre_authorized_code" | "authorization_code";
   issuanceMode?: "InTime";
@@ -1853,25 +1844,19 @@ function encodePathSegment(value: string): string {
 function assertCreateOfferIdentifier(
   options: CreateOpenId4VcIssuanceOfferOptions
 ): void {
-  const { credentialDefinitionId, vct } = options;
-  const hasId =
-    typeof credentialDefinitionId === "string" &&
-    credentialDefinitionId.trim() !== "";
-  const hasVct = typeof vct === "string" && vct.trim() !== "";
-  if (!(hasId || hasVct)) {
+  if ("vct" in options) {
     throw new AuthboundClientError(
-      "At least one of credentialDefinitionId or vct is required",
+      "createOffer no longer accepts vct. Use credentialDefinitionId.",
       "VALIDATION_ERROR",
       400
     );
   }
   if (
-    (credentialDefinitionId !== undefined && !hasId) ||
-    (vct !== undefined && !hasVct)
+    typeof options.credentialDefinitionId !== "string" ||
+    !options.credentialDefinitionId.trim()
   ) {
-    const field = hasId ? "vct" : "credentialDefinitionId";
     throw new AuthboundClientError(
-      `${field} must be a nonblank string`,
+      "credentialDefinitionId is required",
       "VALIDATION_ERROR",
       400
     );

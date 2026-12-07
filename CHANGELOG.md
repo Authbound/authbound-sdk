@@ -6,8 +6,9 @@ All customer-visible changes to the Authbound public SDK are recorded here.
 
 ### Breaking changes
 
-- `createOffer` rejects a blank `credentialDefinitionId` or `vct`, including
-  when the other identifier is valid.
+- `createOffer` removes the `vct` option and requires a nonblank
+  `credentialDefinitionId`. Pass the ID of the published definition and remove
+  `vct` from the offer request.
 - `createOffer` requires an `idempotencyKey` and sends it in the
   `Idempotency-Key` header. Reuse the same key when retrying the same offer.
 - `CreateOpenId4VcIssuanceOfferOptions` removes `Deferred` from `issuanceMode`
@@ -73,10 +74,6 @@ All customer-visible changes to the Authbound public SDK are recorded here.
 
 ### Changes
 
-- `createOffer` now requires at least one of `credentialDefinitionId` or
-  `vct`, replacing the exactly-one rule. A customer-controlled deployment
-  requires the definition ID and accepts its matching VCT alongside it.
-  The legacy hosted gateway still requires exactly one identifier.
 - On customer-controlled deployments, `credentialValiditySeconds` applies only
   to fixed-lifetime definitions. The minimum is 60 seconds and the maximum is
   the definition’s lifetime. The legacy hosted gateway rejects this option.
