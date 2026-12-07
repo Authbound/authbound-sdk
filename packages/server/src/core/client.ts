@@ -2430,7 +2430,13 @@ class OpenId4VcIssuanceApi {
   ): Promise<OpenId4VcIssuanceOffer> {
     assertCreateOfferIdentifier(options);
     const { idempotencyKey, ...body } = options;
-    assertNonEmpty(idempotencyKey ?? "", "idempotencyKey");
+    if (typeof idempotencyKey !== "string" || !idempotencyKey.trim()) {
+      throw new AuthboundClientError(
+        "idempotencyKey is required",
+        "VALIDATION_ERROR",
+        400
+      );
+    }
     if (
       body.urlScheme !== undefined &&
       body.urlScheme !== "openid-credential-offer://"

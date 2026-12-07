@@ -745,6 +745,7 @@ describe("AuthboundClient issuer APIs", () => {
         idempotencyKey: "idem_123",
       })
     ).rejects.toMatchObject({
+      message: "credentialDefinitionId is required",
       name: "AuthboundClientError",
       code: "VALIDATION_ERROR",
       statusCode: 400,
@@ -765,6 +766,7 @@ describe("AuthboundClient issuer APIs", () => {
         idempotencyKey: "idem_123",
       })
     ).rejects.toMatchObject({
+      message: "createOffer no longer accepts vct. Use credentialDefinitionId.",
       name: "AuthboundClientError",
       code: "VALIDATION_ERROR",
       statusCode: 400,
@@ -780,6 +782,12 @@ describe("AuthboundClient issuer APIs", () => {
     {},
     { idempotencyKey: "" },
     { idempotencyKey: "  " },
+    // @ts-expect-error A JavaScript caller may supply a numeric record ID.
+    { idempotencyKey: 42 },
+    // @ts-expect-error Object keys must be rejected before sending a request.
+    { idempotencyKey: {} },
+    // @ts-expect-error A key cannot be null.
+    { idempotencyKey: null },
   ];
 
   it.each(
@@ -792,6 +800,7 @@ describe("AuthboundClient issuer APIs", () => {
         claims: {},
       })
     ).rejects.toMatchObject({
+      name: "AuthboundClientError",
       code: "VALIDATION_ERROR",
       statusCode: 400,
       message: "idempotencyKey is required",
