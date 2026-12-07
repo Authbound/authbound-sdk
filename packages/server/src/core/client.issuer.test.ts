@@ -686,10 +686,7 @@ describe("AuthboundClient issuer APIs", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it.each([
-    "openid-credential-offer://",
-    "haip-vci://",
-  ] as const)("sends both credential identifiers with the %s scheme", async (urlScheme) => {
+  it("sends both identifiers with the supported offer scheme", async () => {
     const fetchMock = vi.fn(async (_url: string, _request: RequestInit) =>
       jsonResponse(offerResponse)
     );
@@ -699,11 +696,14 @@ describe("AuthboundClient issuer APIs", () => {
       vct: "urn:vc:authbound:pension:1.0",
       claims: {},
       issuanceMode: "InTime",
-      urlScheme,
+      urlScheme: "openid-credential-offer://",
       credentialValiditySeconds: 3600,
     } as const;
 
-    const result = await createClient().openId4Vc.issuance.createOffer(options);
+    const result = await createClient().openId4Vc.issuance.createOffer({
+      ...options,
+      idempotencyKey: "idem_123",
+    });
 
     const request = fetchMock.mock.calls[0]?.[1];
     expect(JSON.parse(request?.body as string)).toEqual(options);
@@ -716,6 +716,7 @@ describe("AuthboundClient issuer APIs", () => {
   ])("rejects an offer without a nonblank identifier before fetching", async (identifiers) => {
     await expect(
       createClient().openId4Vc.issuance.createOffer({
+        idempotencyKey: "idem_123",
         ...identifiers,
         claims: {},
       })
@@ -728,8 +729,38 @@ describe("AuthboundClient issuer APIs", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("accepts a VCT as the sole offer identifier", async () => {
+  it.each([
+    { credentialDefinitionId: "  ", vct: "urn:vc:authbound:pension:1.0" },
+    { credentialDefinitionId: "pension_credential_v1", vct: " " },
+  ])("rejects a blank identifier alongside a valid identifier", async (identifiers) => {
+    await expect(
+      createClient().openId4Vc.issuance.createOffer({
+        ...identifiers,
+        claims: {},
+        idempotencyKey: "idem_123",
+      })
+    ).rejects.toMatchObject({ code: "VALIDATION_ERROR", statusCode: 400 });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("requires an idempotency key before creating an offer", async () => {
+    await expect(
+      // @ts-expect-error Offer creation requires an idempotency key.
+      createClient().openId4Vc.issuance.createOffer({
+        vct: "example",
+        claims: {},
+      })
+    ).rejects.toMatchObject({
+      code: "VALIDATION_ERROR",
+      statusCode: 400,
+      message: "idempotencyKey is required",
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("accepts a VCT as the sole identifier for hosted gateway offers", async () => {
     const offer = await createClient().openId4Vc.issuance.createOffer({
+      idempotencyKey: "idem_123",
       vct: "urn:vc:authbound:pension:1.0",
       claims: {},
     });
@@ -737,8 +768,12 @@ describe("AuthboundClient issuer APIs", () => {
   });
 
   it("excludes the legacy HAIP scheme from createOffer options", () => {
-    const options = { urlScheme: "haip://", claims: {} } as const;
-    // @ts-expect-error The HAIP issuance scheme is haip-vci://.
+    const options = {
+      urlScheme: "haip://",
+      claims: {},
+      idempotencyKey: "idem_123",
+    } as const;
+    // @ts-expect-error Only the shared OpenID credential offer scheme is supported.
     expectTypeOf(options).toExtend<CreateOpenId4VcIssuanceOfferOptions>();
   });
 
@@ -766,7 +801,7 @@ describe("AuthboundClient issuer APIs", () => {
         Pension: { startDate: "2025-01-01" },
       },
       issuanceMode: "InTime",
-      txCode: "1234",
+      txCode: "123456",
       idempotencyKey: "idem_123",
     });
 
@@ -792,7 +827,7 @@ describe("AuthboundClient issuer APIs", () => {
         Pension: { startDate: "2025-01-01" },
       },
       issuanceMode: "InTime",
-      txCode: "1234",
+      txCode: "123456",
     });
   });
 
@@ -804,6 +839,7 @@ describe("AuthboundClient issuer APIs", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     await createClient().openId4Vc.issuance.createOffer({
+      idempotencyKey: "idem_123",
       credentialDefinitionId: "event-ticket-admission-v1",
       claims: { event_id: "event_123", ticket_id: "ticket_123" },
       grantType,
@@ -1005,6 +1041,7 @@ describe("AuthboundClient issuer APIs", () => {
 
     await expect(
       createClient().openId4Vc.issuance.createOffer({
+        idempotencyKey: "idem_123",
         credentialDefinitionId: "event-ticket-admission-v1",
         claims: { event_id: "event_123", ticket_id: "ticket_123" },
         // @ts-expect-error JavaScript callers can still send unsupported modes.
@@ -1026,6 +1063,7 @@ describe("AuthboundClient issuer APIs", () => {
 
     await expect(
       createClient().openId4Vc.issuance.createOffer({
+        idempotencyKey: "idem_123",
         vct: "urn:vc:authbound:pension:1.0",
         claims: { Pension: { startDate: "2025-01-01" } },
       })
@@ -1080,6 +1118,7 @@ describe("AuthboundClient issuer APIs", () => {
     let thrown: unknown;
     try {
       await createClient().openId4Vc.issuance.createOffer({
+        idempotencyKey: "idem_123",
         vct: "urn:vc:authbound:pension:1.0",
         claims: { Pension: { startDate: "2025-01-01" } },
       });

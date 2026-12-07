@@ -1144,14 +1144,11 @@ export interface CreateOpenId4VcIssuanceOfferOptions {
   issuanceMode?: "InTime";
   credentialValiditySeconds?: number;
   txCode?: string;
-  /**
-   * Use `openid-credential-offer://` on customer-controlled deployments and the
-   * legacy hosted gateway when migrating from `haip://`. HAIP 1.0 §4.2 specifies
-   * `haip-vci://`, but no Authbound deployment accepts it yet.
-   */
-  urlScheme?: "openid-credential-offer://" | "haip-vci://";
+  /** Use the offer scheme supported by both customer-controlled and hosted deployments. */
+  urlScheme?: "openid-credential-offer://";
+  /** Hosted gateway only. Customer-controlled deployments reject offer metadata. */
   metadata?: Record<string, unknown>;
-  idempotencyKey?: string;
+  idempotencyKey: string;
 }
 
 export interface CredentialDefinitionClaimInput {
@@ -1855,6 +1852,12 @@ function assertCreateOfferIdentifier(
       400
     );
   }
+  if (options.credentialDefinitionId !== undefined) {
+    assertNonEmpty(options.credentialDefinitionId, "credentialDefinitionId");
+  }
+  if (options.vct !== undefined) {
+    assertNonEmpty(options.vct, "vct");
+  }
 }
 
 function assertNonEmpty(value: string, field: string): void {
@@ -2424,15 +2427,12 @@ class OpenId4VcIssuanceApi {
   ): Promise<OpenId4VcIssuanceOffer> {
     assertCreateOfferIdentifier(options);
     const { idempotencyKey, ...body } = options;
+    assertNonEmpty(idempotencyKey ?? "", "idempotencyKey");
     const response = await this.client.request<unknown>(
       "POST",
       "/v1/openid4vc/issuance/offer",
       body,
-      {
-        headers: idempotencyKey
-          ? { "Idempotency-Key": idempotencyKey }
-          : undefined,
-      }
+      { headers: { "Idempotency-Key": idempotencyKey } }
     );
     return parseApiResponse(OpenId4VcIssuanceOfferSchema, response);
   }

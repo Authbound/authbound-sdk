@@ -6,6 +6,8 @@ All customer-visible changes to the Authbound public SDK are recorded here.
 
 ### Breaking changes
 
+- `createOffer` requires an `idempotencyKey` and sends it in the
+  `Idempotency-Key` header. Reuse the same key when retrying the same offer.
 - `CreateOpenId4VcIssuanceOfferOptions` removes `Deferred` from `issuanceMode`
   and `haip://` from `urlScheme`. Use `InTime` when specifying a mode.
   When migrating from `haip://`, use `openid-credential-offer://` on both
@@ -71,8 +73,12 @@ All customer-visible changes to the Authbound public SDK are recorded here.
 - `createOffer` now requires at least one of `credentialDefinitionId` or
   `vct`, replacing the exactly-one rule. A customer-controlled deployment
   requires the definition ID and accepts its matching VCT alongside it.
-- `createOffer` accepts `credentialValiditySeconds` to set the credential
-  lifetime for an individual offer.
+  The legacy hosted gateway still requires exactly one identifier.
+- On customer-controlled deployments, `credentialValiditySeconds` applies only
+  to fixed-lifetime definitions. The minimum is 60 seconds and the maximum is
+  the definition’s lifetime. The legacy hosted gateway rejects this option.
+- `issuance.update()` is available on the hosted gateway. Customer-controlled
+  deployments reject updates to existing offers.
 - The secret key is a private field of `AuthboundClient`: `console.log`,
   `util.inspect` and `JSON.stringify` of a client no longer show it.
 - `@authbound/server` exports `PolicyPresets` and `PolicyId`, so code that

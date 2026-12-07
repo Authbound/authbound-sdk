@@ -88,7 +88,7 @@ const offer = await authbound.openId4Vc.issuance.createOffer({
     },
   },
   issuanceMode: "InTime",
-  txCode: "1234",
+  txCode: "123456",
   idempotencyKey: crypto.randomUUID(),
 });
 
@@ -164,10 +164,11 @@ return offer.offerUri;
 
 `authbound.issuer.credentialDefinitions.create()` creates and returns a published definition. Use `authbound.issuer.credentialDefinitions.createDraft()` followed by `authbound.issuer.credentialDefinitions.publish()` only when you intentionally stage a definition.
 
-You can also create an offer by `vct` when you want the issuer to resolve the configured definition:
+On the hosted gateway, you can also create an offer by `vct` when you want the issuer to resolve the configured definition:
 
 ```ts
 await authbound.openId4Vc.issuance.createOffer({
+  idempotencyKey: crypto.randomUUID(),
   vct: "urn:vc:authbound:pension:1.0",
   claims: {
     Pension: {

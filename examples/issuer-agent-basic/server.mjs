@@ -47,6 +47,7 @@ async function createWalletOffer() {
     credentialDefinitionId
   );
   return authbound.openId4Vc.issuance.createOffer({
+    idempotencyKey: crypto.randomUUID(),
     credentialDefinitionId: definition.credentialDefinitionId,
     claims: employeeClaims(employee),
     issuanceMode: "InTime",
