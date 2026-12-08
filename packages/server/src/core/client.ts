@@ -1137,15 +1137,17 @@ export type OpenId4VcIssuanceOffer = z.infer<
 export type OpenId4VcIssuanceList = z.infer<typeof OpenId4VcIssuanceListSchema>;
 
 export interface CreateOpenId4VcIssuanceOfferOptions {
-  credentialDefinitionId?: string;
-  vct?: string;
+  credentialDefinitionId: string;
   claims: Record<string, unknown>;
   grantType?: "pre_authorized_code" | "authorization_code";
-  issuanceMode?: "InTime" | "Deferred";
+  issuanceMode?: "InTime";
+  credentialValiditySeconds?: number;
   txCode?: string;
-  urlScheme?: "openid-credential-offer://" | "haip://";
+  /** Use the offer scheme supported by both customer-controlled and hosted deployments. */
+  urlScheme?: "openid-credential-offer://";
+  /** Hosted gateway only. Customer-controlled deployments reject offer metadata. */
   metadata?: Record<string, unknown>;
-  idempotencyKey?: string;
+  idempotencyKey: string;
 }
 
 export interface CredentialDefinitionClaimInput {
@@ -1842,11 +1844,19 @@ function encodePathSegment(value: string): string {
 function assertCreateOfferIdentifier(
   options: CreateOpenId4VcIssuanceOfferOptions
 ): void {
-  const hasCredentialDefinitionId = !!options.credentialDefinitionId;
-  const hasVct = !!options.vct;
-  if (hasCredentialDefinitionId === hasVct) {
+  if ("vct" in options) {
     throw new AuthboundClientError(
-      "Exactly one of credentialDefinitionId or vct is required",
+      "createOffer no longer accepts vct. Use credentialDefinitionId.",
+      "VALIDATION_ERROR",
+      400
+    );
+  }
+  if (
+    typeof options.credentialDefinitionId !== "string" ||
+    !options.credentialDefinitionId.trim()
+  ) {
+    throw new AuthboundClientError(
+      "credentialDefinitionId is required",
       "VALIDATION_ERROR",
       400
     );
@@ -2420,15 +2430,28 @@ class OpenId4VcIssuanceApi {
   ): Promise<OpenId4VcIssuanceOffer> {
     assertCreateOfferIdentifier(options);
     const { idempotencyKey, ...body } = options;
+    if (typeof idempotencyKey !== "string" || !idempotencyKey.trim()) {
+      throw new AuthboundClientError(
+        "idempotencyKey is required",
+        "VALIDATION_ERROR",
+        400
+      );
+    }
+    if (
+      body.urlScheme !== undefined &&
+      body.urlScheme !== "openid-credential-offer://"
+    ) {
+      throw new AuthboundClientError(
+        "urlScheme must be openid-credential-offer://",
+        "VALIDATION_ERROR",
+        400
+      );
+    }
     const response = await this.client.request<unknown>(
       "POST",
       "/v1/openid4vc/issuance/offer",
       body,
-      {
-        headers: idempotencyKey
-          ? { "Idempotency-Key": idempotencyKey }
-          : undefined,
-      }
+      { headers: { "Idempotency-Key": idempotencyKey } }
     );
     return parseApiResponse(OpenId4VcIssuanceOfferSchema, response);
   }
@@ -2455,6 +2478,7 @@ class OpenId4VcIssuanceApi {
     return parseApiResponse(OpenId4VcIssuanceOfferSchema, response);
   }
 
+  /** Hosted gateway only. Customer-controlled deployments reject updates to existing offers. */
   async update(
     issuanceId: string,
     options: UpdateOpenId4VcIssuanceOptions

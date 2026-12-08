@@ -89,7 +89,7 @@ const offer = await authbound.openId4Vc.issuance.createOffer({
 console.log(offer.offerUri);
 ```
 
-`authbound.issuer.credentialDefinitions.create()` creates and returns a published definition. Published definitions are immutable: create a new credential-definition ID and VCT version for every change.
+`authbound.issuer.credentialDefinitions.create()` creates and returns a published definition. Pass its `credentialDefinitionId` to `createOffer`. Published definitions are immutable: create a new credential-definition ID and VCT version for every change.
 
 ### Customer-controlled deployments
 
