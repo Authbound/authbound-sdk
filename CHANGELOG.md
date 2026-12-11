@@ -74,6 +74,13 @@ All customer-visible changes to the Authbound public SDK are recorded here.
 
 ### Changes
 
+- `createOffer` accepts `expectedSubject`, which binds an `authorization_code`
+  offer to one user: the wallet gets its code only after that user signs in at
+  the project's sign-in provider and approves. Pass the user's stable ID at
+  that provider. It needs a customer-controlled deployment that supports it,
+  with user sign-in set up for the project environment; otherwise the API
+  answers `400` `validation_error`. The legacy hosted gateway does not accept
+  it. The value is never returned.
 - On customer-controlled deployments, `credentialValiditySeconds` applies only
   to fixed-lifetime definitions. The minimum is 60 seconds and the maximum is
   the definition’s lifetime. The legacy hosted gateway rejects this option.

@@ -1147,6 +1147,14 @@ export interface CreateOpenId4VcIssuanceOfferOptions {
   urlScheme?: "openid-credential-offer://";
   /** Hosted gateway only. Customer-controlled deployments reject offer metadata. */
   metadata?: Record<string, unknown>;
+  /**
+   * Customer-controlled deployments only. Binds the offer to one user: the
+   * wallet gets its code only after that user signs in at the project's
+   * sign-in provider and approves. Pass the user's stable ID there (such as
+   * the ID token's `sub`). Requires `grantType: "authorization_code"` and
+   * user sign-in set up for the project environment. It is never returned.
+   */
+  expectedSubject?: string;
   idempotencyKey: string;
 }
 
