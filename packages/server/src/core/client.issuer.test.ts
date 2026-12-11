@@ -899,6 +899,51 @@ describe("AuthboundClient issuer APIs", () => {
     });
   });
 
+  it("sends expectedSubject with an authorization_code offer", async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(offerResponse));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await createClient().openId4Vc.issuance.createOffer({
+      idempotencyKey: "idem_123",
+      credentialDefinitionId: "employee_badge_v1",
+      claims: { employee_number: "E-1001" },
+      grantType: "authorization_code",
+      expectedSubject: "user-123",
+    });
+
+    const [, request] = fetchMock.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(JSON.parse(request.body as string)).toEqual({
+      credentialDefinitionId: "employee_badge_v1",
+      claims: { employee_number: "E-1001" },
+      grantType: "authorization_code",
+      expectedSubject: "user-123",
+    });
+  });
+
+  it("omits expectedSubject from the request body when it is not set", async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(offerResponse));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await createClient().openId4Vc.issuance.createOffer({
+      idempotencyKey: "idem_123",
+      credentialDefinitionId: "employee_badge_v1",
+      claims: { employee_number: "E-1001" },
+      grantType: "authorization_code",
+      expectedSubject: undefined,
+    });
+
+    const [, request] = fetchMock.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(JSON.parse(request.body as string)).not.toHaveProperty(
+      "expectedSubject"
+    );
+  });
+
   it.each([
     { credentialStatus: null, revokedAt: null },
     { credentialStatus: "valid" as const, revokedAt: null },
