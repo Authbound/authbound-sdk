@@ -78,8 +78,10 @@ All customer-visible changes to the Authbound public SDK are recorded here.
   subscribed to it when a credential issuance ends `failed`. The webhook
   handlers in `@authbound/server` (Next.js, Express, Hono), Nuxt and
   `@authbound/nextjs/server` answered it with `400` `INVALID_PAYLOAD`, which
-  ended its delivery. They now acknowledge it and pass it to the new
-  `onIssuanceFailed` option. `onWebhook`, `onVerified`, `onFailed` and
+  ended its delivery. They now acknowledge it. The `@authbound/server`
+  handlers and `createWebhookRoute` also pass it to the new
+  `onIssuanceFailed` option. The Nuxt module's webhook route takes no
+  callbacks, so it only acknowledges the event. `onWebhook`, `onVerified`, `onFailed` and
   `onEvent` still receive verification events only. Its `data.object` carries
   the issuance `id`, `credentialDefinitionId` and `failureCode`
   (`user_mismatch`, `user_declined`, `sign_in_refused`,
