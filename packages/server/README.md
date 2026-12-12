@@ -12,7 +12,7 @@
 - **Middleware-based route protection** - Automatically redirect unverified users
 - **Encrypted verification context cookies** - Stateless, secure route access state
 - **Flexible verification requirements** - Support for identity verification, age gating, and assurance levels
-- **Webhook handling** - Backend reconciliation for verification events
+- **Webhook handling** - Backend reconciliation for verification events and failed issuances
 - **TypeScript-first** - Full type safety with Zod validation
 
 ## Installation
@@ -344,6 +344,28 @@ The handlers verify the `X-Authbound-Signature` header against the raw body
 with `webhookSecret`. To verify it yourself, pass `validateWebhookSignature`
 (see Webhook Security below).
 
+An endpoint subscribed to `issuance.failed` receives it when a credential
+issuance ends `failed`. The handlers acknowledge it and pass it to
+`onIssuanceFailed`, never to `onWebhook`, `onVerified` or `onFailed`. Its
+`data.object` carries the issuance `id`, `credentialDefinitionId` and
+`failureCode` (or `null`):
+
+```typescript
+export const { GET, POST, DELETE } = createAuthboundHandlers(authboundConfig, {
+  onIssuanceFailed: async (event) => {
+    const { id, failureCode } = event.data.object;
+    if (failureCode === "user_mismatch") {
+      // Someone other than the offer's expected user signed in.
+    }
+    await db.issuances.update({ where: { id }, data: { failed: true } });
+  },
+});
+```
+
+To parse event bodies yourself, `AnyWebhookEventSchema` accepts every event and
+`event.type === "issuance.failed"` narrows `event.data.object` to the issuance.
+`WebhookEventSchema` accepts verification events only.
+
 Webhooks and events never carry claims.
 
 ### Verification Results and Claims
@@ -504,6 +526,7 @@ interface HandlersOptions {
   onWebhook?: (event: WebhookEvent) => void | Promise<void>;
   onVerified?: (event: WebhookEvent) => void | Promise<void>;
   onFailed?: (event: WebhookEvent) => void | Promise<void>;
+  onIssuanceFailed?: (event: IssuanceWebhookEvent) => void | Promise<void>;
   onVerificationCreated?: (response: CreateVerificationResponse) => void | Promise<void>;
   validateWebhookSignature?: (request, rawBody: string) => boolean | Promise<boolean>;
   getUserRef?: (request) => string | Promise<string>;

@@ -12,6 +12,7 @@ import {
 import type {
   AuthboundConfig,
   AuthboundVerificationContext,
+  IssuanceWebhookEvent,
   WebhookEvent,
 } from "./types";
 import { generateWebhookSignature } from "./webhooks";
@@ -465,6 +466,67 @@ describe("framework handler kernel", () => {
     expect(onWebhook).toHaveBeenCalledWith(event);
     expect(onVerified).toHaveBeenCalledWith(event);
     expect(onFailed).not.toHaveBeenCalled();
+  });
+
+  it("acknowledges signed issuance.failed webhooks and passes them only to onIssuanceFailed", async () => {
+    const event: IssuanceWebhookEvent = {
+      id: "evt_123",
+      object: "event",
+      api_version: AUTHBOUND_API_VERSION,
+      contract_revision: AUTHBOUND_CONTRACT_REVISION,
+      created: Math.floor(Date.now() / 1000),
+      livemode: false,
+      type: "issuance.failed",
+      data: {
+        object: {
+          id: "iss_test123",
+          object: "openid4vc_issuance",
+          status: "failed",
+          credentialDefinitionId: "event_ticket",
+          failureCode: "user_mismatch",
+          livemode: false,
+        },
+      },
+    };
+    const rawBody = JSON.stringify(event);
+    const { signature } = generateWebhookSignature({
+      payload: rawBody,
+      secret: config.webhookSecret ?? "",
+    });
+    const onWebhook = vi.fn();
+    const onVerified = vi.fn();
+    const onFailed = vi.fn();
+    const onIssuanceFailed = vi.fn();
+
+    const result = await processWebhookHandlerKernel({
+      rawBody,
+      signature,
+      config,
+      onWebhook,
+      onVerified,
+      onFailed,
+      onIssuanceFailed,
+    });
+
+    expect(result).toEqual({
+      status: 200,
+      body: { received: true },
+    });
+    expect(onIssuanceFailed).toHaveBeenCalledWith(event);
+    expect(onWebhook).not.toHaveBeenCalled();
+    expect(onVerified).not.toHaveBeenCalled();
+    expect(onFailed).not.toHaveBeenCalled();
+
+    const withoutCallbacks = await processWebhookHandlerKernel({
+      rawBody,
+      signature,
+      config,
+    });
+
+    expect(withoutCallbacks).toEqual({
+      status: 200,
+      body: { received: true },
+    });
   });
 
   it("rejects signed webhooks whose event type contradicts the verification status", async () => {
