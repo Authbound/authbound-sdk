@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AuthboundConfig } from "../../core/types";
+import { generateWebhookSignature } from "../../core/webhooks";
+import {
+  AUTHBOUND_API_VERSION,
+  AUTHBOUND_CONTRACT_REVISION,
+} from "../../generated/api-contract";
 import { createAuthboundApp } from "../handlers";
 
 const config: AuthboundConfig = {
@@ -277,5 +282,53 @@ describe("Hono Authbound app contract", () => {
         }),
       })
     );
+  });
+
+  it("acknowledges signed issuance.failed webhooks and passes them to onIssuanceFailed", async () => {
+    const webhookSecret = "whsec_test_secret";
+    const event = {
+      id: "evt_123",
+      object: "event",
+      api_version: AUTHBOUND_API_VERSION,
+      contract_revision: AUTHBOUND_CONTRACT_REVISION,
+      created: Math.floor(Date.now() / 1000),
+      livemode: false,
+      type: "issuance.failed",
+      data: {
+        object: {
+          id: "iss_test123",
+          object: "openid4vc_issuance",
+          status: "failed",
+          credentialDefinitionId: "event_ticket",
+          failureCode: "sign_in_provider_unavailable",
+          livemode: false,
+        },
+      },
+    };
+    const payload = JSON.stringify(event);
+    const { signature } = generateWebhookSignature({
+      payload,
+      secret: webhookSecret,
+    });
+    const onWebhook = vi.fn();
+    const onIssuanceFailed = vi.fn();
+    const app = createAuthboundApp(
+      { ...config, webhookSecret },
+      { onWebhook, onIssuanceFailed }
+    );
+
+    const response = await app.request("https://app.example.com/callback", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-authbound-signature": signature,
+      },
+      body: payload,
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ received: true });
+    expect(onIssuanceFailed).toHaveBeenCalledWith(event);
+    expect(onWebhook).not.toHaveBeenCalled();
   });
 });

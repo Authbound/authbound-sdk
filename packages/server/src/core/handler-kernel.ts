@@ -23,11 +23,12 @@ import type {
   AuthboundConfig,
   AuthboundVerificationContext,
   CreateVerificationResponse,
+  IssuanceWebhookEvent,
   VerificationStatusResponse,
   WebhookEvent,
   WebhookEventType,
 } from "./types";
-import { WebhookEventSchema } from "./types";
+import { AnyWebhookEventSchema } from "./types";
 import { verifyWebhookSignatureDetailed } from "./webhooks";
 
 /**
@@ -439,6 +440,7 @@ export type ProcessWebhookHandlerKernelOptions = {
   onWebhook?: (event: WebhookEvent) => void | Promise<void>;
   onVerified?: (event: WebhookEvent) => void | Promise<void>;
   onFailed?: (event: WebhookEvent) => void | Promise<void>;
+  onIssuanceFailed?: (event: IssuanceWebhookEvent) => void | Promise<void>;
 };
 
 export async function processWebhookHandlerKernel({
@@ -450,6 +452,7 @@ export async function processWebhookHandlerKernel({
   onWebhook,
   onVerified,
   onFailed,
+  onIssuanceFailed,
 }: ProcessWebhookHandlerKernelOptions): Promise<
   HandlerKernelResponse<{ received: true } | HandlerKernelErrorBody>
 > {
@@ -517,7 +520,7 @@ export async function processWebhookHandlerKernel({
       }
     }
 
-    const parsed = WebhookEventSchema.safeParse(eventBody);
+    const parsed = AnyWebhookEventSchema.safeParse(eventBody);
     if (!parsed.success) {
       logError(
         new Error(`Invalid webhook event: ${parsed.error.message}`),
@@ -528,19 +531,27 @@ export async function processWebhookHandlerKernel({
     }
 
     const event = parsed.data;
-    await onWebhook?.(event);
-    if (isVerifiedWebhook(event.type)) {
-      await onVerified?.(event);
-    }
-    if (isFailedWebhook(event.type)) {
-      await onFailed?.(event);
+    // Verification callbacks keep their verification-only event type, so an
+    // issuance event goes to its own callback and never reaches them.
+    if (event.type === "issuance.failed") {
+      await onIssuanceFailed?.(event);
+    } else {
+      await onWebhook?.(event);
+      if (isVerifiedWebhook(event.type)) {
+        await onVerified?.(event);
+      }
+      if (isFailedWebhook(event.type)) {
+        await onFailed?.(event);
+      }
     }
 
     if (config.debug) {
       console.log("[Authbound] Webhook processed:", {
         eventId: event.id,
         eventType: event.type,
-        verificationId: event.data.object.id,
+        ...(event.type === "issuance.failed"
+          ? { issuanceId: event.data.object.id }
+          : { verificationId: event.data.object.id }),
         status: event.data.object.status,
       });
     }

@@ -67,12 +67,15 @@ export {
 } from "./core/session-finalization";
 // Core Types
 export type {
+  AnyWebhookEvent,
   AssuranceLevel,
   AuthboundClaims,
   AuthboundConfig,
   AuthboundVerificationContext,
   CookieOptions,
   CreateVerificationResponse,
+  IssuanceFailedEventObject,
+  IssuanceWebhookEvent,
   LastError,
   MiddlewareResult,
   ProtectedRouteConfig,
@@ -88,12 +91,15 @@ export type {
 } from "./core/types";
 // Core Utilities
 export {
+  AnyWebhookEventSchema,
   AssuranceLevelSchema,
   AuthboundClaimsSchema,
   AuthboundConfigSchema,
   CookieOptionsSchema,
   checkRequirements,
   getDefaultCookieOptions,
+  IssuanceFailedEventObjectSchema,
+  IssuanceWebhookEventSchema,
   LastErrorSchema,
   mapVerificationEventStatusToVerificationStatus,
   ProtectedRouteConfigSchema,

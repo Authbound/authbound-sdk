@@ -99,6 +99,7 @@ export const WebhookEventTypeSchema = z.enum([
   "verification.expired",
 ]);
 
+/** A verification webhook event. `AnyWebhookEvent` also covers issuance. */
 export type WebhookEvent = {
   id: string;
   object: "event";
@@ -178,6 +179,72 @@ export const WebhookEventSchema = z
       });
     }
   });
+
+/**
+ * The issuance an `issuance.failed` event carries. Its members use the public
+ * issuance's camelCase names, unlike a verification event object's.
+ */
+export type IssuanceFailedEventObject = {
+  id: string;
+  object: "openid4vc_issuance";
+  status: "failed";
+  credentialDefinitionId: string;
+  /**
+   * Why the issuance failed, or `null`. The codes are `user_mismatch`,
+   * `user_declined`, `sign_in_refused`, `sign_in_provider_error`,
+   * `sign_in_provider_unavailable` and `sign_in_setting_changed`; any other
+   * string is accepted so that a code added later does not fail delivery.
+   */
+  failureCode: string | null;
+  livemode: boolean;
+};
+
+export const IssuanceFailedEventObjectSchema = z.object({
+  id: z.string(),
+  object: z.literal("openid4vc_issuance"),
+  status: z.literal("failed"),
+  credentialDefinitionId: z.string(),
+  failureCode: z.string().nullable(),
+  livemode: z.boolean(),
+});
+
+/** An `issuance.failed` webhook event. */
+export type IssuanceWebhookEvent = {
+  id: string;
+  object: "event";
+  api_version: typeof AUTHBOUND_API_VERSION;
+  contract_revision: string;
+  created: number;
+  livemode: boolean;
+  type: "issuance.failed";
+  data: {
+    object: IssuanceFailedEventObject;
+  };
+};
+
+export const IssuanceWebhookEventSchema = z.object({
+  id: z.string(),
+  object: z.literal("event"),
+  api_version: z.literal(AUTHBOUND_API_VERSION),
+  contract_revision: z.string(),
+  created: z.number(),
+  livemode: z.boolean(),
+  type: z.literal("issuance.failed"),
+  data: z.object({
+    object: IssuanceFailedEventObjectSchema,
+  }),
+});
+
+/**
+ * Every webhook event Authbound sends: a verification event (`WebhookEvent`)
+ * or an issuance event. Narrow on `type`.
+ */
+export type AnyWebhookEvent = WebhookEvent | IssuanceWebhookEvent;
+
+export const AnyWebhookEventSchema = z.union([
+  WebhookEventSchema,
+  IssuanceWebhookEventSchema,
+]);
 
 export const AuthboundClaimsSchema = z.object({
   sub: z.string(),

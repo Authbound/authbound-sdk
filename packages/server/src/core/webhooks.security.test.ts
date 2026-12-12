@@ -1,7 +1,17 @@
 import crypto from "node:crypto";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
+import {
+  AUTHBOUND_API_VERSION,
+  AUTHBOUND_CONTRACT_REVISION,
+} from "../generated/api-contract";
 import { AuthboundClient } from "./client";
-import { VerificationEventObjectSchema } from "./types";
+import {
+  AnyWebhookEventSchema,
+  type IssuanceFailedEventObject,
+  type VerificationEventObject,
+  VerificationEventObjectSchema,
+  WebhookEventSchema,
+} from "./types";
 import { generateWebhookSignature } from "./webhooks";
 
 const SECRET = "whsec_test_secret_key_12345";
@@ -192,5 +202,125 @@ describe("webhook event schema", () => {
       verified_outputs: { first_name: "Test" },
     });
     expect(parsed).not.toHaveProperty("verified_outputs");
+  });
+});
+
+function issuanceFailedEvent(failureCode: unknown) {
+  return {
+    id: "evt_123",
+    object: "event",
+    api_version: AUTHBOUND_API_VERSION,
+    contract_revision: AUTHBOUND_CONTRACT_REVISION,
+    created: 1_797_096_179,
+    livemode: false,
+    type: "issuance.failed",
+    data: {
+      object: {
+        id: "iss_0123456789abcdef0123456789abcdef",
+        object: "openid4vc_issuance",
+        status: "failed",
+        credentialDefinitionId: "event_ticket",
+        failureCode,
+        livemode: false,
+      },
+    },
+  };
+}
+
+describe("issuance.failed webhook event schema", () => {
+  it("parses an issuance.failed event and narrows its object on type", () => {
+    const event = AnyWebhookEventSchema.parse(
+      issuanceFailedEvent("user_mismatch")
+    );
+
+    expect(event.type).toBe("issuance.failed");
+    if (event.type !== "issuance.failed") {
+      throw new Error("expected an issuance.failed event");
+    }
+    expectTypeOf(event.data.object).toEqualTypeOf<IssuanceFailedEventObject>();
+    expect(event.data.object).toEqual({
+      id: "iss_0123456789abcdef0123456789abcdef",
+      object: "openid4vc_issuance",
+      status: "failed",
+      credentialDefinitionId: "event_ticket",
+      failureCode: "user_mismatch",
+      livemode: false,
+    });
+  });
+
+  it("narrows verification events to the verification object", () => {
+    const event = AnyWebhookEventSchema.parse({
+      ...issuanceFailedEvent(null),
+      type: "verification.completed",
+      data: {
+        object: { id: "vrf_123", object: "verification", status: "verified" },
+      },
+    });
+
+    if (event.type === "issuance.failed") {
+      throw new Error("expected a verification event");
+    }
+    expectTypeOf(event.data.object).toEqualTypeOf<VerificationEventObject>();
+    expect(event.data.object.status).toBe("verified");
+  });
+
+  it("accepts a null failureCode", () => {
+    const event = AnyWebhookEventSchema.parse(issuanceFailedEvent(null));
+
+    expect(event.data.object).toMatchObject({ failureCode: null });
+  });
+
+  it("accepts a failureCode this SDK does not know yet", () => {
+    // Webhook object failure codes are open strings, as on verification
+    // events: a code added by the platform must not fail delivery.
+    const event = AnyWebhookEventSchema.parse(
+      issuanceFailedEvent("sign_in_new_reason")
+    );
+
+    expect(event.data.object).toMatchObject({
+      failureCode: "sign_in_new_reason",
+    });
+  });
+
+  it("rejects an issuance.failed event without failureCode", () => {
+    const event = issuanceFailedEvent(null);
+    const { failureCode: _omitted, ...object } = event.data.object;
+
+    expect(
+      AnyWebhookEventSchema.safeParse({ ...event, data: { object } }).success
+    ).toBe(false);
+  });
+
+  it("rejects an issuance.failed event whose issuance is not failed", () => {
+    const event = issuanceFailedEvent(null);
+
+    expect(
+      AnyWebhookEventSchema.safeParse({
+        ...event,
+        data: { object: { ...event.data.object, status: "expired" } },
+      }).success
+    ).toBe(false);
+  });
+
+  it("rejects an issuance.failed event that carries a verification", () => {
+    expect(
+      AnyWebhookEventSchema.safeParse({
+        ...issuanceFailedEvent(null),
+        data: {
+          object: {
+            id: "vrf_123",
+            object: "verification",
+            status: "failed",
+            failure_code: "user_declined",
+          },
+        },
+      }).success
+    ).toBe(false);
+  });
+
+  it("keeps WebhookEventSchema to verification events", () => {
+    expect(
+      WebhookEventSchema.safeParse(issuanceFailedEvent("user_declined")).success
+    ).toBe(false);
   });
 });

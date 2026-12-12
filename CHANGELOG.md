@@ -74,6 +74,21 @@ All customer-visible changes to the Authbound public SDK are recorded here.
 
 ### Changes
 
+- Accept the `issuance.failed` webhook event, which the API sends to endpoints
+  subscribed to it when a credential issuance ends `failed`. The webhook
+  handlers in `@authbound/server` (Next.js, Express, Hono), Nuxt and
+  `@authbound/nextjs/server` answered it with `400` `INVALID_PAYLOAD`, which
+  ended its delivery. They now acknowledge it and pass it to the new
+  `onIssuanceFailed` option. `onWebhook`, `onVerified`, `onFailed` and
+  `onEvent` still receive verification events only. Its `data.object` carries
+  the issuance `id`, `credentialDefinitionId` and `failureCode`
+  (`user_mismatch`, `user_declined`, `sign_in_refused`,
+  `sign_in_provider_error`, `sign_in_provider_unavailable`,
+  `sign_in_setting_changed`, or `null`); a code this SDK does not list is
+  accepted as a string. Export `IssuanceWebhookEvent`,
+  `IssuanceFailedEventObject` and their schemas, and `AnyWebhookEvent` with
+  `AnyWebhookEventSchema`, which parse every event and narrow on `type`.
+  `WebhookEvent` and `WebhookEventSchema` remain verification events only.
 - `createOffer` accepts `expectedSubject`, which binds an `authorization_code`
   offer to one user: the wallet gets its code only after that user signs in at
   the project's sign-in provider and approves. Pass the user's stable ID at

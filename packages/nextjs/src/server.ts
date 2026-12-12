@@ -29,6 +29,8 @@ import {
   withAuthboundContractHeaders,
 } from "@authbound/core";
 import {
+  type AnyWebhookEvent,
+  AnyWebhookEventSchema,
   AuthboundClient,
   AuthboundClientError,
   BrowserVerificationResponseError,
@@ -38,13 +40,13 @@ import {
   createToken,
   fetchAuthboundApi,
   getVerificationFromToken,
+  type IssuanceWebhookEvent,
   redactSensitiveText,
   resolveApiUrl,
   toBrowserVerificationResponse,
   toVerifiedSessionFinalization,
   verifyWebhookSignatureDetailed,
   type WebhookEvent,
-  WebhookEventSchema,
 } from "@authbound/server";
 import { NextResponse } from "next/server.js";
 
@@ -147,9 +149,15 @@ export interface WebhookRouteOptions {
   onFailed?: (event: WebhookEvent) => void | Promise<void>;
 
   /**
-   * Handler for all webhook events.
+   * Handler for all verification webhook events.
    */
   onEvent?: (event: WebhookEvent) => void | Promise<void>;
+
+  /**
+   * Handler for `issuance.failed` events. Issuance events reach only this
+   * handler, not `onEvent`.
+   */
+  onIssuanceFailed?: (event: IssuanceWebhookEvent) => void | Promise<void>;
 
   /**
    * Maximum age of a webhook event in seconds.
@@ -536,7 +544,18 @@ function summarizeVerificationResponse(
   };
 }
 
-function summarizeWebhookEvent(event: WebhookEvent): Record<string, unknown> {
+function summarizeWebhookEvent(
+  event: AnyWebhookEvent
+): Record<string, unknown> {
+  if (event.type === "issuance.failed") {
+    return {
+      eventId: maskIdentifier(event.id),
+      type: event.type,
+      created: event.created,
+      issuanceId: maskIdentifier(event.data.object.id),
+      failureCode: event.data.object.failureCode,
+    };
+  }
   return {
     eventId: maskIdentifier(event.id),
     type: event.type,
@@ -1155,6 +1174,7 @@ export function createWebhookRoute(
     onVerified,
     onFailed,
     onEvent,
+    onIssuanceFailed,
     tolerance = 300, // 5 minutes
     unsafeSkipWebhookSignatureVerification = false,
     debug = false,
@@ -1222,7 +1242,7 @@ export function createWebhookRoute(
         );
       }
 
-      const parsed = WebhookEventSchema.safeParse(eventBody);
+      const parsed = AnyWebhookEventSchema.safeParse(eventBody);
       if (!parsed.success) {
         if (debug) {
           console.error("[Authbound] Invalid webhook event");
@@ -1236,6 +1256,13 @@ export function createWebhookRoute(
 
       if (debug) {
         console.log("[Authbound] Webhook event:", summarizeWebhookEvent(event));
+      }
+
+      if (event.type === "issuance.failed") {
+        if (onIssuanceFailed) {
+          await onIssuanceFailed(event);
+        }
+        return NextResponse.json({ received: true });
       }
 
       // Call event handler

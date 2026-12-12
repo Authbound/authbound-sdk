@@ -519,6 +519,83 @@ describe("Express Authbound router contract", () => {
     }
   });
 
+  it("acknowledges signed issuance.failed webhooks and passes them to onIssuanceFailed", async () => {
+    const onWebhook = vi.fn();
+    const onIssuanceFailed = vi.fn();
+    const app = express();
+    app.use(
+      express.json({
+        verify: (req: Request & { rawBody?: Buffer }, _res, buf) => {
+          req.rawBody = Buffer.from(buf);
+        },
+      })
+    );
+    app.use(
+      "/api/authbound",
+      createAuthboundRouter(config, { onWebhook, onIssuanceFailed })
+    );
+
+    const event = {
+      id: "evt_123",
+      object: "event",
+      api_version: AUTHBOUND_API_VERSION,
+      contract_revision: AUTHBOUND_CONTRACT_REVISION,
+      created: Math.floor(Date.now() / 1000),
+      livemode: false,
+      type: "issuance.failed",
+      data: {
+        object: {
+          id: "iss_test123",
+          object: "openid4vc_issuance",
+          status: "failed",
+          credentialDefinitionId: "event_ticket",
+          failureCode: null,
+          livemode: false,
+        },
+      },
+    };
+    const payload = JSON.stringify(event);
+    const { signature } = generateWebhookSignature({
+      payload,
+      secret: config.webhookSecret ?? "",
+    });
+
+    const server = await listen(app);
+    const address = server.address();
+    if (!(address && typeof address === "object")) {
+      throw new Error("Expected Express to listen on an ephemeral port");
+    }
+
+    try {
+      const response = await fetch(
+        `http://127.0.0.1:${address.port}/api/authbound/callback`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-authbound-signature": signature,
+          },
+          body: payload,
+        }
+      );
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ received: true });
+      expect(onIssuanceFailed).toHaveBeenCalledWith(event);
+      expect(onWebhook).not.toHaveBeenCalled();
+    } finally {
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => {
+          if (error) {
+            reject(error);
+            return;
+          }
+          resolve();
+        });
+      });
+    }
+  });
+
   it("accepts parsed JSON webhooks when signature verification is explicitly skipped", async () => {
     const onWebhook = vi.fn();
     const app = express();

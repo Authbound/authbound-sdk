@@ -521,4 +521,55 @@ describe("createAuthboundHandlers browser verification contract", () => {
     expect(onWebhook).toHaveBeenCalledTimes(1);
     expect(response.headers.get("set-cookie")).toBeNull();
   });
+
+  it("acknowledges signed issuance.failed webhooks and passes them to onIssuanceFailed", async () => {
+    const webhookSecret = "whsec_test_secret";
+    const event = {
+      id: "evt_123",
+      object: "event",
+      api_version: AUTHBOUND_API_VERSION,
+      contract_revision: AUTHBOUND_CONTRACT_REVISION,
+      created: Math.floor(Date.now() / 1000),
+      livemode: false,
+      type: "issuance.failed",
+      data: {
+        object: {
+          id: "iss_test123",
+          object: "openid4vc_issuance",
+          status: "failed",
+          credentialDefinitionId: "event_ticket",
+          failureCode: "user_declined",
+          livemode: false,
+        },
+      },
+    };
+    const payload = JSON.stringify(event);
+    const onWebhook = vi.fn();
+    const onFailed = vi.fn();
+    const onIssuanceFailed = vi.fn();
+    const { POST } = createAuthboundHandlers(
+      {
+        ...config,
+        webhookSecret,
+      },
+      { onWebhook, onFailed, onIssuanceFailed }
+    );
+
+    const response = await POST(
+      new Request("https://app.example.com/api/authbound/webhook", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-authbound-signature": signWebhook(payload, webhookSecret),
+        },
+        body: payload,
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ received: true });
+    expect(onIssuanceFailed).toHaveBeenCalledWith(event);
+    expect(onWebhook).not.toHaveBeenCalled();
+    expect(onFailed).not.toHaveBeenCalled();
+  });
 });
