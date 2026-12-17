@@ -572,4 +572,86 @@ describe("createAuthboundHandlers browser verification contract", () => {
     expect(onWebhook).not.toHaveBeenCalled();
     expect(onFailed).not.toHaveBeenCalled();
   });
+
+  it("acknowledges well-formed webhooks of unknown types without calling a callback", async () => {
+    const webhookSecret = "whsec_test_secret";
+    const unknownTypeEvent = {
+      id: "evt_123",
+      object: "event",
+      api_version: AUTHBOUND_API_VERSION,
+      contract_revision: AUTHBOUND_CONTRACT_REVISION,
+      created: Math.floor(Date.now() / 1000),
+      livemode: false,
+      type: "example.created",
+      data: { object: { id: "exm_123", object: "example" } },
+    };
+    const cases = [
+      {
+        name: "well-formed, signed",
+        body: unknownTypeEvent,
+        secret: webhookSecret,
+        status: 200,
+      },
+      {
+        name: "signed with another secret",
+        body: unknownTypeEvent,
+        secret: "whsec_other_secret",
+        status: 401,
+      },
+      {
+        name: "malformed envelope",
+        body: { ...unknownTypeEvent, data: {} },
+        secret: webhookSecret,
+        status: 400,
+      },
+      {
+        name: "fractional created",
+        body: { ...unknownTypeEvent, created: unknownTypeEvent.created + 0.5 },
+        secret: webhookSecret,
+        status: 400,
+      },
+      {
+        name: "known type with a payload that does not match it",
+        body: { ...unknownTypeEvent, type: "verification.completed" },
+        secret: webhookSecret,
+        status: 400,
+      },
+    ];
+
+    for (const testCase of cases) {
+      const payload = JSON.stringify(testCase.body);
+      const onWebhook = vi.fn();
+      const onVerified = vi.fn();
+      const onFailed = vi.fn();
+      const onIssuanceFailed = vi.fn();
+      const { POST } = createAuthboundHandlers(
+        { ...config, webhookSecret },
+        { onWebhook, onVerified, onFailed, onIssuanceFailed }
+      );
+
+      const response = await POST(
+        new Request("https://app.example.com/api/authbound/webhook", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-authbound-signature": signWebhook(payload, testCase.secret),
+          },
+          body: payload,
+        })
+      );
+
+      expect(response.status, testCase.name).toBe(testCase.status);
+      if (testCase.status === 200) {
+        expect(await response.json()).toEqual({ received: true });
+      }
+      for (const callback of [
+        onWebhook,
+        onVerified,
+        onFailed,
+        onIssuanceFailed,
+      ]) {
+        expect(callback, testCase.name).not.toHaveBeenCalled();
+      }
+    }
+  });
 });

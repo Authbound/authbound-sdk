@@ -529,6 +529,141 @@ describe("framework handler kernel", () => {
     });
   });
 
+  describe("webhook events of a type this SDK does not know", () => {
+    const unknownTypeEvent = {
+      id: "evt_123",
+      object: "event",
+      api_version: AUTHBOUND_API_VERSION,
+      contract_revision: AUTHBOUND_CONTRACT_REVISION,
+      created: Math.floor(Date.now() / 1000),
+      livemode: false,
+      type: "example.created",
+      data: { object: { id: "exm_123", object: "example" } },
+    };
+
+    function sign(
+      rawBody: string,
+      secret = config.webhookSecret ?? ""
+    ): string {
+      return generateWebhookSignature({ payload: rawBody, secret }).signature;
+    }
+
+    async function processSigned(body: unknown, signature?: string) {
+      const rawBody = JSON.stringify(body);
+      const callbacks = {
+        onWebhook: vi.fn(),
+        onVerified: vi.fn(),
+        onFailed: vi.fn(),
+        onIssuanceFailed: vi.fn(),
+      };
+      const result = await processWebhookHandlerKernel({
+        rawBody,
+        signature: signature ?? sign(rawBody),
+        config,
+        ...callbacks,
+      });
+      const called = Object.values(callbacks).some(
+        (callback) => callback.mock.calls.length > 0
+      );
+      return { result, called };
+    }
+
+    it("acknowledges a signed, well-formed event and calls no callback", async () => {
+      const { result, called } = await processSigned(unknownTypeEvent);
+
+      expect(result).toEqual({ status: 200, body: { received: true } });
+      expect(called).toBe(false);
+    });
+
+    it("acknowledges it when the handler has no callbacks", async () => {
+      const rawBody = JSON.stringify(unknownTypeEvent);
+
+      await expect(
+        processWebhookHandlerKernel({
+          rawBody,
+          signature: sign(rawBody),
+          config,
+        })
+      ).resolves.toEqual({ status: 200, body: { received: true } });
+    });
+
+    it("refuses a bad, expired or missing signature before looking at the type", async () => {
+      const rawBody = JSON.stringify(unknownTypeEvent);
+      const malformedRawBody = JSON.stringify({ type: "example.created" });
+      const expired = generateWebhookSignature({
+        payload: rawBody,
+        secret: config.webhookSecret ?? "",
+        timestamp: Math.floor(Date.now() / 1000) - 3600,
+      }).signature;
+
+      for (const [body, signature] of [
+        [rawBody, sign(rawBody, "whsec_other_secret")],
+        [rawBody, expired],
+        [rawBody, null],
+        [malformedRawBody, sign(malformedRawBody, "whsec_other_secret")],
+      ] as const) {
+        const onWebhook = vi.fn();
+        const result = await processWebhookHandlerKernel({
+          rawBody: body,
+          signature,
+          config,
+          onWebhook,
+        });
+
+        expect(result.status).toBe(401);
+        expect(result.body).toMatchObject({ code: "INVALID_SIGNATURE" });
+        expect(onWebhook).not.toHaveBeenCalled();
+      }
+    });
+
+    it.each([
+      ["an empty type", { ...unknownTypeEvent, type: "" }],
+      ["a non-string type", { ...unknownTypeEvent, type: ["example.created"] }],
+      ["no data.object", { ...unknownTypeEvent, data: {} }],
+      ["another API version", { ...unknownTypeEvent, api_version: "v0" }],
+      [
+        "a fractional created",
+        { ...unknownTypeEvent, created: unknownTypeEvent.created + 0.5 },
+      ],
+      [
+        "a known type whose payload does not match it",
+        { ...unknownTypeEvent, type: "verification.completed" },
+      ],
+      [
+        "issuance.failed whose payload does not match it",
+        { ...unknownTypeEvent, type: "issuance.failed" },
+      ],
+    ])("answers 400 to a signed event with %s", async (_case, body) => {
+      const { result, called } = await processSigned(body);
+
+      expect(result).toEqual({
+        status: 400,
+        body: { error: "Invalid webhook event", code: "INVALID_PAYLOAD" },
+      });
+      expect(called).toBe(false);
+    });
+
+    it("does not log the event content in debug mode", async () => {
+      const consoleLog = vi.spyOn(console, "log").mockImplementation(() => {});
+      const rawBody = JSON.stringify(unknownTypeEvent);
+
+      try {
+        await processWebhookHandlerKernel({
+          rawBody,
+          signature: sign(rawBody),
+          config: { ...config, debug: true },
+        });
+
+        const logged = JSON.stringify(consoleLog.mock.calls);
+        expect(logged).not.toContain("evt_123");
+        expect(logged).not.toContain("exm_123");
+        expect(logged).not.toContain("example.created");
+      } finally {
+        consoleLog.mockRestore();
+      }
+    });
+  });
+
   it("rejects signed webhooks whose event type contradicts the verification status", async () => {
     const event: WebhookEvent = {
       id: "evt_123",

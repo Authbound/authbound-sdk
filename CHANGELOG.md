@@ -89,8 +89,21 @@ All customer-visible changes to the Authbound public SDK are recorded here.
   `sign_in_setting_changed`, or `null`); a code this SDK does not list is
   accepted as a string. Export `IssuanceWebhookEvent`,
   `IssuanceFailedEventObject` and their schemas, and `AnyWebhookEvent` with
-  `AnyWebhookEventSchema`, which parse every event and narrow on `type`.
-  `WebhookEvent` and `WebhookEventSchema` remain verification events only.
+  `AnyWebhookEventSchema`, which parse every event type this SDK version knows
+  and narrow on `type`. `WebhookEvent` and `WebhookEventSchema` remain
+  verification events only.
+- Acknowledge webhook events of types this SDK version does not know. The
+  webhook handlers in `@authbound/server` (Next.js, Express, Hono), Nuxt and
+  `@authbound/nextjs/server` answered a signed event of a type added to the
+  API later with `400` `INVALID_PAYLOAD`, which ended its delivery. They now
+  answer `200` when the event has the standard envelope, and pass it to no
+  callback. A missing, invalid or expired signature, invalid JSON, a missing
+  or malformed envelope, an empty or non-string `type`, and a known type whose
+  payload does not match it are refused as before. New export
+  `parseWebhookEvent` classifies a parsed body as `known`, `unknown` or
+  `invalid` for code that handles webhook bodies itself.
+  `AnyWebhookEventSchema` and `WebhookEventSchema` still accept known event
+  types only.
 - `createOffer` accepts `expectedSubject`, which binds an `authorization_code`
   offer to one user: the wallet gets its code only after that user signs in at
   the project's sign-in provider and approves. Pass the user's stable ID at

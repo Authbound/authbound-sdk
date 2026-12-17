@@ -236,8 +236,10 @@ export const IssuanceWebhookEventSchema = z.object({
 });
 
 /**
- * Every webhook event Authbound sends: a verification event (`WebhookEvent`)
- * or an issuance event. Narrow on `type`.
+ * Every webhook event type this SDK version describes: a verification event
+ * (`WebhookEvent`) or an issuance event. Narrow on `type`. The API may add
+ * event types later; `parseWebhookEvent` tells those apart from malformed
+ * events.
  */
 export type AnyWebhookEvent = WebhookEvent | IssuanceWebhookEvent;
 
@@ -245,6 +247,58 @@ export const AnyWebhookEventSchema = z.union([
   WebhookEventSchema,
   IssuanceWebhookEventSchema,
 ]);
+
+const KNOWN_WEBHOOK_EVENT_TYPES: ReadonlySet<string> = new Set([
+  ...WebhookEventTypeSchema.options,
+  IssuanceWebhookEventSchema.shape.type.value,
+]);
+
+/** The fields every webhook event carries, whatever its type. */
+const WebhookEventEnvelopeSchema = z.object({
+  id: z.string(),
+  object: z.literal("event"),
+  api_version: z.literal(AUTHBOUND_API_VERSION),
+  contract_revision: z.string(),
+  created: z.number().int(),
+  livemode: z.boolean(),
+  type: z.string().min(1),
+  data: z.object({
+    object: z.record(z.string(), z.unknown()),
+  }),
+});
+
+/**
+ * The result of `parseWebhookEvent`:
+ * - `known`: an event this SDK version describes, parsed as `AnyWebhookEvent`.
+ * - `unknown`: a well-formed event whose type this SDK version does not know,
+ *   such as one added to the API later. Acknowledge it with a 2xx status.
+ * - `invalid`: not a well-formed event, or an event of a known type whose
+ *   payload does not match that type.
+ */
+export type ParsedWebhookEvent =
+  | { kind: "known"; event: AnyWebhookEvent }
+  | { kind: "unknown"; type: string }
+  | { kind: "invalid"; error: z.ZodError };
+
+/**
+ * Classify a webhook request body that has already passed signature
+ * verification. A known type with a malformed payload is `invalid`, never
+ * `unknown`.
+ */
+export function parseWebhookEvent(body: unknown): ParsedWebhookEvent {
+  const known = AnyWebhookEventSchema.safeParse(body);
+  if (known.success) {
+    return { kind: "known", event: known.data };
+  }
+  const envelope = WebhookEventEnvelopeSchema.safeParse(body);
+  if (!envelope.success) {
+    return { kind: "invalid", error: envelope.error };
+  }
+  if (KNOWN_WEBHOOK_EVENT_TYPES.has(envelope.data.type)) {
+    return { kind: "invalid", error: known.error };
+  }
+  return { kind: "unknown", type: envelope.data.type };
+}
 
 export const AuthboundClaimsSchema = z.object({
   sub: z.string(),

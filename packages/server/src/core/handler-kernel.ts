@@ -28,7 +28,7 @@ import type {
   WebhookEvent,
   WebhookEventType,
 } from "./types";
-import { AnyWebhookEventSchema } from "./types";
+import { parseWebhookEvent } from "./types";
 import { verifyWebhookSignatureDetailed } from "./webhooks";
 
 /**
@@ -520,8 +520,8 @@ export async function processWebhookHandlerKernel({
       }
     }
 
-    const parsed = AnyWebhookEventSchema.safeParse(eventBody);
-    if (!parsed.success) {
+    const parsed = parseWebhookEvent(eventBody);
+    if (parsed.kind === "invalid") {
       logError(
         new Error(`Invalid webhook event: ${parsed.error.message}`),
         "Webhook",
@@ -530,7 +530,22 @@ export async function processWebhookHandlerKernel({
       return errorResponse("Invalid webhook event", 400, "INVALID_PAYLOAD");
     }
 
-    const event = parsed.data;
+    // An event type added to the API after this SDK version is acknowledged,
+    // so the delivery does not fail, and reaches no callback, because every
+    // callback's event type describes only known events.
+    if (parsed.kind === "unknown") {
+      if (config.debug) {
+        console.log(
+          "[Authbound] Webhook acknowledged: this SDK version does not know its event type"
+        );
+      }
+      return {
+        status: 200,
+        body: { received: true },
+      };
+    }
+
+    const event = parsed.event;
     // Verification callbacks keep their verification-only event type, so an
     // issuance event goes to its own callback and never reaches them.
     if (event.type === "issuance.failed") {
