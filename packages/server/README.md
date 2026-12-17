@@ -362,9 +362,37 @@ export const { GET, POST, DELETE } = createAuthboundHandlers(authboundConfig, {
 });
 ```
 
-To parse event bodies yourself, `AnyWebhookEventSchema` accepts every event and
+The API may add event types after your SDK version. The handlers answer `200`
+to a signed, well-formed event of a type they do not know and pass it to no
+callback, so the delivery does not fail. They still refuse a missing, invalid
+or expired signature, invalid JSON, an event without the standard envelope
+(`id`, `object: "event"`, `api_version`, `contract_revision`, `created`,
+`livemode`, a non-empty string `type`, and an object in `data.object`), and an
+event of a known type whose payload does not match that type.
+
+To parse event bodies yourself, verify the signature first, then call
+`parseWebhookEvent`. It returns `known` with the event typed as
+`AnyWebhookEvent`, `unknown` with the `type` of a well-formed event this SDK
+version does not know, or `invalid`. Answer `unknown` with a `2xx` status and
+ignore it; answer `invalid` with a `4xx` status:
+
+```typescript
+import { parseWebhookEvent } from "@authbound/server";
+
+const parsed = parseWebhookEvent(JSON.parse(rawBody));
+if (parsed.kind === "invalid") {
+  return new Response(null, { status: 400 });
+}
+if (parsed.kind === "known") {
+  await handleEvent(parsed.event);
+}
+return new Response(null, { status: 200 });
+```
+
+`AnyWebhookEventSchema` accepts every event type this SDK version knows, and
 `event.type === "issuance.failed"` narrows `event.data.object` to the issuance.
-`WebhookEventSchema` accepts verification events only.
+`WebhookEventSchema` accepts verification events only. Both reject event types
+this SDK version does not know.
 
 Webhooks and events never carry claims.
 

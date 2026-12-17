@@ -8,6 +8,7 @@ import { AuthboundClient } from "./client";
 import {
   AnyWebhookEventSchema,
   type IssuanceFailedEventObject,
+  parseWebhookEvent,
   type VerificationEventObject,
   VerificationEventObjectSchema,
   WebhookEventSchema,
@@ -322,5 +323,104 @@ describe("issuance.failed webhook event schema", () => {
     expect(
       WebhookEventSchema.safeParse(issuanceFailedEvent("user_declined")).success
     ).toBe(false);
+  });
+});
+
+function unknownTypeEvent() {
+  return {
+    id: "evt_123",
+    object: "event",
+    api_version: AUTHBOUND_API_VERSION,
+    contract_revision: AUTHBOUND_CONTRACT_REVISION,
+    created: 1_797_096_179,
+    livemode: false,
+    type: "example.created",
+    data: { object: { id: "exm_123", object: "example" } },
+  };
+}
+
+describe("parseWebhookEvent", () => {
+  it("returns a known event parsed as AnyWebhookEvent", () => {
+    const result = parseWebhookEvent(issuanceFailedEvent("user_declined"));
+
+    expect(result).toEqual({
+      kind: "known",
+      event: issuanceFailedEvent("user_declined"),
+    });
+  });
+
+  it("returns the type of a well-formed event of a type this SDK does not know", () => {
+    expect(parseWebhookEvent(unknownTypeEvent())).toEqual({
+      kind: "unknown",
+      type: "example.created",
+    });
+  });
+
+  it("keeps AnyWebhookEventSchema and WebhookEventSchema to known events", () => {
+    expect(AnyWebhookEventSchema.safeParse(unknownTypeEvent()).success).toBe(
+      false
+    );
+    expect(WebhookEventSchema.safeParse(unknownTypeEvent()).success).toBe(
+      false
+    );
+  });
+
+  it.each([
+    ["an empty type", { ...unknownTypeEvent(), type: "" }],
+    ["a non-string type", { ...unknownTypeEvent(), type: 42 }],
+    ["no type", { ...unknownTypeEvent(), type: undefined }],
+    ["no data.object", { ...unknownTypeEvent(), data: {} }],
+    [
+      "a non-object data.object",
+      { ...unknownTypeEvent(), data: { object: [] } },
+    ],
+    ["a null data.object", { ...unknownTypeEvent(), data: { object: null } }],
+    ["another object kind", { ...unknownTypeEvent(), object: "list" }],
+    ["another API version", { ...unknownTypeEvent(), api_version: "v0" }],
+    ["no id", { ...unknownTypeEvent(), id: undefined }],
+    [
+      "no contract_revision",
+      { ...unknownTypeEvent(), contract_revision: undefined },
+    ],
+    ["a string created", { ...unknownTypeEvent(), created: "1797096179" }],
+    ["no livemode", { ...unknownTypeEvent(), livemode: undefined }],
+    ["a non-object body", "example.created"],
+    ["a null body", null],
+  ])("rejects an event with %s as invalid", (_case, body) => {
+    expect(parseWebhookEvent(body).kind).toBe("invalid");
+  });
+
+  it.each([
+    [
+      "verification.completed carrying another object",
+      { ...unknownTypeEvent(), type: "verification.completed" },
+    ],
+    [
+      "verification.completed with a status that contradicts it",
+      {
+        ...unknownTypeEvent(),
+        type: "verification.completed",
+        data: {
+          object: { id: "vrf_123", object: "verification", status: "failed" },
+        },
+      },
+    ],
+    [
+      "issuance.failed without failureCode",
+      {
+        ...issuanceFailedEvent(null),
+        data: {
+          object: {
+            id: "iss_123",
+            object: "openid4vc_issuance",
+            status: "failed",
+            credentialDefinitionId: "event_ticket",
+            livemode: false,
+          },
+        },
+      },
+    ],
+  ])("rejects %s as invalid, not unknown", (_case, body) => {
+    expect(parseWebhookEvent(body).kind).toBe("invalid");
   });
 });

@@ -30,7 +30,6 @@ import {
 } from "@authbound/core";
 import {
   type AnyWebhookEvent,
-  AnyWebhookEventSchema,
   AuthboundClient,
   AuthboundClientError,
   BrowserVerificationResponseError,
@@ -41,6 +40,7 @@ import {
   fetchAuthboundApi,
   getVerificationFromToken,
   type IssuanceWebhookEvent,
+  parseWebhookEvent,
   redactSensitiveText,
   resolveApiUrl,
   toBrowserVerificationResponse,
@@ -1242,8 +1242,8 @@ export function createWebhookRoute(
         );
       }
 
-      const parsed = AnyWebhookEventSchema.safeParse(eventBody);
-      if (!parsed.success) {
+      const parsed = parseWebhookEvent(eventBody);
+      if (parsed.kind === "invalid") {
         if (debug) {
           console.error("[Authbound] Invalid webhook event");
         }
@@ -1252,7 +1252,18 @@ export function createWebhookRoute(
           { status: 400 }
         );
       }
-      const event = parsed.data;
+      // An event type added to the API after this SDK version is acknowledged
+      // and reaches no handler: each handler's event type describes only
+      // known events.
+      if (parsed.kind === "unknown") {
+        if (debug) {
+          console.log(
+            "[Authbound] Webhook acknowledged: this SDK version does not know its event type"
+          );
+        }
+        return NextResponse.json({ received: true });
+      }
+      const event = parsed.event;
 
       if (debug) {
         console.log("[Authbound] Webhook event:", summarizeWebhookEvent(event));
