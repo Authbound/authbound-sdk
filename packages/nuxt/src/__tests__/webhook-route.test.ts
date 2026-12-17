@@ -92,6 +92,18 @@ describe("Nuxt webhook route", () => {
     });
   });
 
+  it("answers 400 to an event of an unknown type with a fractional created", async () => {
+    await expect(
+      postWebhook({
+        ...unknownTypeEvent,
+        created: unknownTypeEvent.created + 0.5,
+      })
+    ).rejects.toMatchObject({
+      statusCode: 400,
+      data: { code: "INVALID_PAYLOAD" },
+    });
+  });
+
   it("answers 400 to an event of a known type whose payload does not match it", async () => {
     await expect(
       postWebhook({ ...unknownTypeEvent, type: "verification.completed" })

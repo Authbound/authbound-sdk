@@ -366,20 +366,38 @@ The API may add event types after your SDK version. The handlers answer `200`
 to a signed, well-formed event of a type they do not know and pass it to no
 callback, so the delivery does not fail. They still refuse a missing, invalid
 or expired signature, invalid JSON, an event without the standard envelope
-(`id`, `object: "event"`, `api_version`, `contract_revision`, `created`,
-`livemode`, a non-empty string `type`, and an object in `data.object`), and an
-event of a known type whose payload does not match that type.
+(`id`, `object: "event"`, `api_version: "v1"`, `contract_revision`,
+`created` in whole Unix seconds, `livemode`, a non-empty string `type`, and an
+object in `data.object`), and an event of a known type whose payload does not
+match that type.
 
 To parse event bodies yourself, verify the signature first, then call
 `parseWebhookEvent`. It returns `known` with the event typed as
 `AnyWebhookEvent`, `unknown` with the `type` of a well-formed event this SDK
-version does not know, or `invalid`. Answer `unknown` with a `2xx` status and
-ignore it; answer `invalid` with a `4xx` status:
+version does not know, or `invalid`. Answer invalid JSON and `invalid` with a
+`4xx` status, and `unknown` with a `2xx` status without acting on it:
 
 ```typescript
-import { parseWebhookEvent } from "@authbound/server";
+import { parseWebhookEvent, verifyWebhookSignature } from "@authbound/server";
 
-const parsed = parseWebhookEvent(JSON.parse(rawBody));
+const rawBody = await request.text();
+const isValid = verifyWebhookSignature({
+  payload: rawBody,
+  signature: request.headers.get("x-authbound-signature") ?? "",
+  secret: process.env.AUTHBOUND_WEBHOOK_SECRET!,
+});
+if (!isValid) {
+  return new Response(null, { status: 401 });
+}
+
+let body: unknown;
+try {
+  body = JSON.parse(rawBody);
+} catch {
+  return new Response(null, { status: 400 });
+}
+
+const parsed = parseWebhookEvent(body);
 if (parsed.kind === "invalid") {
   return new Response(null, { status: 400 });
 }

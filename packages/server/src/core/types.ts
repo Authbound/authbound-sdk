@@ -259,7 +259,7 @@ const WebhookEventEnvelopeSchema = z.object({
   object: z.literal("event"),
   api_version: z.literal(AUTHBOUND_API_VERSION),
   contract_revision: z.string(),
-  created: z.number(),
+  created: z.number().int(),
   livemode: z.boolean(),
   type: z.string().min(1),
   data: z.object({

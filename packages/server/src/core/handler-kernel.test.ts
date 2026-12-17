@@ -622,6 +622,10 @@ describe("framework handler kernel", () => {
       ["no data.object", { ...unknownTypeEvent, data: {} }],
       ["another API version", { ...unknownTypeEvent, api_version: "v0" }],
       [
+        "a fractional created",
+        { ...unknownTypeEvent, created: unknownTypeEvent.created + 0.5 },
+      ],
+      [
         "a known type whose payload does not match it",
         { ...unknownTypeEvent, type: "verification.completed" },
       ],

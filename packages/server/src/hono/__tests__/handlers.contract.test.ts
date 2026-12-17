@@ -364,6 +364,12 @@ describe("Hono Authbound app contract", () => {
         status: 400,
       },
       {
+        name: "fractional created",
+        body: { ...unknownTypeEvent, created: unknownTypeEvent.created + 0.5 },
+        secret: webhookSecret,
+        status: 400,
+      },
+      {
         name: "known type with a payload that does not match it",
         body: { ...unknownTypeEvent, type: "verification.completed" },
         secret: webhookSecret,

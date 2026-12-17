@@ -383,6 +383,10 @@ describe("parseWebhookEvent", () => {
       { ...unknownTypeEvent(), contract_revision: undefined },
     ],
     ["a string created", { ...unknownTypeEvent(), created: "1797096179" }],
+    [
+      "a fractional created",
+      { ...unknownTypeEvent(), created: 1_797_096_179.5 },
+    ],
     ["no livemode", { ...unknownTypeEvent(), livemode: undefined }],
     ["a non-object body", "example.created"],
     ["a null body", null],
