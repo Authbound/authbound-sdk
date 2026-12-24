@@ -28,8 +28,9 @@ Upgrade all six packages together. SDK 0.6.0 keeps contract revision
 Integrations change their code before they upgrade:
 
 - Set the API host; there is no default any more. Pass `apiUrl` to
-  `AuthboundClient` and the standalone server functions. The framework handlers
-  also read `AUTHBOUND_API_URL`. The browser packages need `gatewayUrl`.
+  `AuthboundClient` and the standalone functions of `@authbound/server`. The
+  framework handlers and `@authbound/nextjs/server` also read
+  `AUTHBOUND_API_URL`. The browser packages need `gatewayUrl`.
 - Pass `idempotencyKey` and `credentialDefinitionId` to `createOffer`, and
   remove `vct`, `Deferred` and `haip://`.
 - Pass `verificationId` to `verifyResultToken`, and read `reason` on

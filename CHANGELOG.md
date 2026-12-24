@@ -6,9 +6,10 @@ All customer-visible changes to the Authbound public SDK are recorded here.
 
 Upgrade all six packages together. The API contract revision is unchanged, so
 0.5.0 clients keep working while you upgrade. There is no default API host any
-more. `AuthboundClient`, `createVerification` and `getVerificationStatus` need
-`apiUrl` in the call, for example `apiUrl: process.env.AUTHBOUND_API_URL!`; they
-do not read the variable themselves. The framework handlers do.
+more. In `@authbound/server`, `AuthboundClient`, `createVerification` and
+`getVerificationStatus` need `apiUrl` in the call, for example
+`apiUrl: process.env.AUTHBOUND_API_URL!`; they do not read the variable
+themselves. The framework handlers and `@authbound/nextjs/server` do.
 
 ### Breaking changes
 
