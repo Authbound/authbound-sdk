@@ -944,6 +944,117 @@ describe("AuthboundClient issuer APIs", () => {
     );
   });
 
+  it("sends walletAttestation and expectedWallet with a pre-authorized offer", async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(offerResponse));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await createClient().openId4Vc.issuance.createOffer({
+      idempotencyKey: "idem_123",
+      credentialDefinitionId: "employee_badge_v1",
+      claims: { employee_number: "E-1001" },
+      grantType: "pre_authorized_code",
+      walletAttestation: "required",
+      expectedWallet: {
+        providerIssuer: "https://wallet.example.com",
+        statusListUri: "https://wallet.example.com/status/1",
+        statusListIndex: 42,
+      },
+    });
+
+    const [, request] = fetchMock.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(JSON.parse(request.body as string)).toEqual({
+      credentialDefinitionId: "employee_badge_v1",
+      claims: { employee_number: "E-1001" },
+      grantType: "pre_authorized_code",
+      walletAttestation: "required",
+      expectedWallet: {
+        providerIssuer: "https://wallet.example.com",
+        statusListUri: "https://wallet.example.com/status/1",
+        statusListIndex: 42,
+      },
+    });
+  });
+
+  it.each([
+    "user_mismatch",
+    "code_added_later",
+  ])("keeps failureCode %s on a failed issuance", async (failureCode) => {
+    const failed = {
+      ...offerResponse,
+      status: "failed",
+      failureCode,
+      receipt: null,
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(jsonResponse(failed))
+        .mockResolvedValueOnce(jsonResponse({ object: "list", data: [failed] }))
+    );
+
+    const { issuance } = createClient().openId4Vc;
+
+    expect(await issuance.get("iss_failed")).toMatchObject({
+      status: "failed",
+      failureCode,
+      receipt: null,
+    });
+    expect((await issuance.list()).data[0]).toMatchObject({ failureCode });
+  });
+
+  it.each([
+    { restriction: "no wallet attestation", walletAttestation: null },
+    {
+      restriction: "a wallet attestation",
+      walletAttestation: {
+        providerIssuer: "https://wallet.example.com",
+        walletUnit: {
+          statusListUri: "https://wallet.example.com/status/1",
+          statusListIndex: 42,
+        },
+        keyAttestationSha256: "c".repeat(64),
+      },
+    },
+  ])("keeps the receipt of a credential issued with $restriction", async ({
+    walletAttestation,
+  }) => {
+    const receipt = {
+      object: "issuance_receipt",
+      credentialSha256: "a".repeat(64),
+      holderJkt: "h".repeat(43),
+      issuedAt: timestamp,
+      validUntil: timestamp,
+      credentialIssuer: "https://issuer.example.com",
+      vct: "urn:example:employee-badge:1",
+      credentialDefinitionId: "employee_badge_v1",
+      credentialDefinitionVersion: 1,
+      proofSha256: "b".repeat(64),
+      walletAttestation,
+    };
+    const issued = {
+      ...offerResponse,
+      status: "credential_issued",
+      failureCode: null,
+      receipt,
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(jsonResponse(issued))
+        .mockResolvedValueOnce(jsonResponse({ object: "list", data: [issued] }))
+    );
+
+    const { issuance } = createClient().openId4Vc;
+
+    expect((await issuance.get("iss_issued")).receipt).toEqual(receipt);
+    expect((await issuance.list()).data[0]?.receipt).toEqual(receipt);
+  });
+
   it.each([
     { credentialStatus: null, revokedAt: null },
     { credentialStatus: "valid" as const, revokedAt: null },
@@ -978,7 +1089,7 @@ describe("AuthboundClient issuer APIs", () => {
     });
   });
 
-  it("preserves hosted issuance responses without credential status fields", async () => {
+  it("preserves hosted issuance responses without credential status, failure code or receipt", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => jsonResponse(offerResponse))
@@ -988,6 +1099,8 @@ describe("AuthboundClient issuer APIs", () => {
 
     expect(result.credentialStatus).toBeUndefined();
     expect(result.revokedAt).toBeUndefined();
+    expect(result.failureCode).toBeUndefined();
+    expect(result.receipt).toBeUndefined();
   });
 
   it("rejects invalid issuance credential status and omitted offer links", async () => {

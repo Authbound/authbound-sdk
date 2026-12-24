@@ -111,6 +111,17 @@ All customer-visible changes to the Authbound public SDK are recorded here.
   with user sign-in set up for the project environment; otherwise the API
   answers `400` `validation_error`. The legacy hosted gateway does not accept
   it. The value is never returned.
+- `createOffer` accepts `walletAttestation: "required"`, which limits a
+  `pre_authorized_code` offer to wallets attested by a provider the
+  installation trusts, and `expectedWallet`, which limits it to one wallet
+  unit and requires `walletAttestation`. Both need a customer-controlled
+  deployment with wallet attestation switched on for the project environment;
+  otherwise the API answers `400` `validation_error`.
+- Issuances carry `failureCode`, the reason an issuance ended `failed`, and
+  `receipt`, the identifiers and hashes recorded when the credential was
+  issued. The SDK dropped both. Customer-controlled deployments return them;
+  they are `undefined` on the legacy hosted gateway. A code this SDK does not
+  list is accepted as a string.
 - On customer-controlled deployments, `credentialValiditySeconds` applies only
   to fixed-lifetime definitions. The minimum is 60 seconds and the maximum is
   the definition’s lifetime. The legacy hosted gateway rejects this option.

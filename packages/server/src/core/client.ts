@@ -695,6 +695,29 @@ const OpenId4VcIssuanceCredentialSchema = z.object({
   status: z.string(),
 });
 
+const OpenId4VcIssuanceReceiptSchema = z.object({
+  object: z.literal("issuance_receipt"),
+  credentialSha256: z.string(),
+  holderJkt: z.string(),
+  issuedAt: z.string(),
+  validUntil: z.string(),
+  credentialIssuer: z.string(),
+  vct: z.string(),
+  credentialDefinitionId: z.string(),
+  credentialDefinitionVersion: z.number().int(),
+  proofSha256: z.string(),
+  walletAttestation: z
+    .object({
+      providerIssuer: z.string(),
+      walletUnit: z.object({
+        statusListUri: z.string(),
+        statusListIndex: z.number().int(),
+      }),
+      keyAttestationSha256: z.string(),
+    })
+    .nullable(),
+});
+
 const OpenId4VcIssuanceOfferSchema = z.object({
   object: z.literal("openid4vc_issuance"),
   id: z.string(),
@@ -712,6 +735,10 @@ const OpenId4VcIssuanceOfferSchema = z.object({
   updatedAt: z.string(),
   metadata: z.record(z.string(), z.unknown()).optional(),
   expiresAt: z.string().optional(),
+  // The hosted gateway sends neither field. failureCode stays an open string
+  // so that a code added later does not fail parsing.
+  failureCode: z.string().nullable().optional(),
+  receipt: OpenId4VcIssuanceReceiptSchema.nullable().optional(),
 });
 
 const OpenId4VcIssuanceListSchema = z.object({
@@ -1155,6 +1182,24 @@ export interface CreateOpenId4VcIssuanceOfferOptions {
    * user sign-in set up for the project environment. It is never returned.
    */
   expectedSubject?: string;
+  /**
+   * Customer-controlled deployments only, with the `pre_authorized_code`
+   * grant. Only a wallet with a valid attestation from a wallet provider the
+   * installation trusts can redeem the offer. Wallet attestation must be
+   * switched on for the project environment.
+   */
+  walletAttestation?: "required";
+  /**
+   * Customer-controlled deployments only, with the `pre_authorized_code`
+   * grant. Restricts the offer to one wallet unit, named by its wallet
+   * provider and its entry in that provider's Token Status List. Requires
+   * `walletAttestation: "required"`.
+   */
+  expectedWallet?: {
+    providerIssuer: string;
+    statusListUri: string;
+    statusListIndex: number;
+  };
   idempotencyKey: string;
 }
 
