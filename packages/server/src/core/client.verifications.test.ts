@@ -592,6 +592,85 @@ describe("AuthboundClient verifications API", () => {
     );
   });
 
+  it("maps failure_reason from create, get, list and cancel responses", async () => {
+    const failed = {
+      ...verificationReadResponse,
+      status: "failed",
+      client_action: null,
+      terminal_at: "2026-04-21T10:03:00.000Z",
+      failure_code: "presentation_invalid",
+      failure_reason: "credential_revoked",
+    };
+    const expired = {
+      ...verificationReadResponse,
+      id: "vrf_expired",
+      status: "expired",
+      client_action: null,
+      terminal_at: "2026-04-21T10:10:00.000Z",
+      failure_reason: "request_not_fetched",
+    };
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse({ ...failed, client_token: "client_token_123" }, 201)
+      )
+      .mockResolvedValueOnce(jsonResponse(expired))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          object: "list",
+          data: [failed, expired, verificationReadResponse],
+          has_more: false,
+        })
+      )
+      .mockResolvedValueOnce(jsonResponse(expired));
+    vi.stubGlobal("fetch", fetchMock);
+    const { verifications } = createClient();
+
+    const created = await verifications.create({
+      policyId: "pol_authbound_pension_v1",
+      idempotencyKey: "idem_123",
+    });
+    const retrieved = await verifications.get("vrf_expired");
+    const list = await verifications.list();
+    const canceled = await verifications.cancel("vrf_expired");
+
+    expect(created).toMatchObject({
+      status: "failed",
+      failureCode: "presentation_invalid",
+      failureReason: "credential_revoked",
+    });
+    expect(retrieved).toMatchObject({
+      status: "expired",
+      failureReason: "request_not_fetched",
+    });
+    expect(retrieved.failureCode).toBeUndefined();
+    expect(list.data.map(({ failureReason }) => failureReason)).toEqual([
+      "credential_revoked",
+      "request_not_fetched",
+      undefined,
+    ]);
+    expect(canceled.failureReason).toBe("request_not_fetched");
+  });
+
+  it("leaves failureReason undefined when a failed verification has none", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse({
+          ...verificationReadResponse,
+          status: "failed",
+          client_action: null,
+          failure_code: "user_declined",
+        })
+      )
+    );
+
+    const verification = await createClient().verifications.get("vrf_123");
+
+    expect(verification.failureCode).toBe("user_declined");
+    expect(verification.failureReason).toBeUndefined();
+  });
+
   it("normalizes nullable verification fields from the gateway", async () => {
     vi.stubGlobal(
       "fetch",

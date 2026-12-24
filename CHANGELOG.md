@@ -2,6 +2,21 @@
 
 All customer-visible changes to the Authbound public SDK are recorded here.
 
+## Unreleased
+
+### Changes
+
+- Send API contract revision `v1.2026-11-28.1`. In `@authbound/server`, the
+  verifications returned by `verifications.create`, `get`, `list` and `cancel`
+  can now carry `failureReason` (`failure_reason` in the API), which says which
+  check failed (`status: "failed"`) or why the verification expired
+  (`request_not_fetched`, `wallet_no_response`). It is a closed list, exported
+  from `@authbound/core` as `VerificationFailureReason` and
+  `VerificationFailureReasonSchema`, and never carries a claim value, an
+  issuer, a URL or a message. It is absent when no reason is known.
+  `getStatus`, `getResult` and webhooks do not include it. Earlier contract
+  revisions never return it, so older SDK versions keep working unchanged.
+
 ## 0.6.0 - 2026-12-24
 
 Upgrade all six packages together. The API contract revision is unchanged, so
@@ -10,15 +25,6 @@ more. In `@authbound/server`, `AuthboundClient`, `createVerification` and
 `getVerificationStatus` need `apiUrl` in the call, for example
 `apiUrl: process.env.AUTHBOUND_API_URL!`; they do not read the variable
 themselves. The framework handlers and `@authbound/nextjs/server` do.
-
-### Changes
-
-- Send API contract revision `v1.2026-11-28.1`. A verification can now carry
-  `failure_reason`, which says which check failed (`status: "failed"`) or why
-  it expired (`request_not_fetched`, `wallet_no_response`). It is a closed
-  list (`VerificationFailureReasonSchema`) and never carries a claim value, an
-  issuer, a URL or a message. Earlier contract revisions never return it, so
-  older SDK versions keep working unchanged.
 
 ### Breaking changes
 

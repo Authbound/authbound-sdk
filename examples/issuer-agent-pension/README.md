@@ -86,11 +86,11 @@ environment. See `.env.example` for the Authbound staging URL. Keep
 
 Run this example with its workspace SDK dependencies: `package.json` uses
 `workspace:*`, so `@authbound/server` resolves to the SDK source in this checkout,
-currently the 0.6.0 candidate, and not necessarily the version published on npm.
+currently ahead of 0.6.0, and not necessarily the version published on npm.
 When building outside this workspace, pin an SDK release that includes
 credential-definition lifecycle operations.
 
-The workspace candidate sends API contract revision `v1.2026-10-24.1`
+The workspace SDK sends API contract revision `v1.2026-11-28.1`
 (see `packages/server/src/generated/api-contract.ts`), including credential-definition
 lifecycle operations. Do not substitute SDK 0.2.2 into this source: older responses
 can omit lifecycle status. A missing status indicates incompatible versions, not

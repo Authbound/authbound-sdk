@@ -14,6 +14,9 @@ release repeatable.
   releases with a separate release plan.
 - The published baseline is `0.5.0`; the next breaking release is `0.6.0`.
   Compatible fixes after that release use `0.6.x` patch releases.
+- SDK 0.6.0 sends contract revision `v1.2026-10-24.1`; the next release sends
+  `v1.2026-11-28.1`. Before tagging that release, confirm the API deployment
+  serves the new revision.
 - SDK tags use `sdk-v<version>`, for example `sdk-v0.6.0`.
 - Breaking SDK changes require a separate release plan before publishing.
 - A release candidate (`0.6.0-rc.N`) follows the same checklist but is
