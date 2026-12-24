@@ -46,8 +46,10 @@ API calls throw `AuthboundClientError` with:
 - `code`: the API error code, or an SDK code such as `MISSING_API_URL`,
   `INVALID_API_URL`, `NETWORK_ERROR` (the host could not be reached; `cause`
   holds the underlying error) or `TIMEOUT`
-- `statusCode`, `param` (the request field the error is about) and `requestId`
-  (the API's `x-request-id`; quote it when you contact support)
+- `statusCode`, `param` (the request field the error is about), `detail` (a
+  reason code that narrows the error on `param`, such as
+  `profile_not_enabled`) and `requestId` (the API's `x-request-id`; quote it
+  when you contact support)
 - `details`: structured details the API returned, such as validation issues
 
 ## OpenID4VC Issuance
@@ -166,6 +168,8 @@ const verification = await authbound.verifications.create({
 ```
 
 Each selected claim is requested, required, and returned after verification. To require an exact value, use an object such as `{ claim: "Employee.department", values: ["Finance"] }` in `requestedClaims`. Values can be strings, safe integers, or booleans. The returned `policy.returnAttrs` is read-only metadata; passing it to `policies.create` is rejected. Existing saved policies retain their stored output selection.
+
+On customer-controlled deployments, `profile` sets the wallet profile of a policy: `haip` (the default), `diip` or `it_wallet`. `authbound.walletProfiles.list()` returns the `status` of each profile for your key's project and mode; create policies with the ones that are `available`.
 
 ## Quick Start
 

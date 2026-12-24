@@ -111,6 +111,40 @@ All customer-visible changes to the Authbound public SDK are recorded here.
   with user sign-in set up for the project environment; otherwise the API
   answers `400` `validation_error`. The legacy hosted gateway does not accept
   it. The value is never returned.
+- `createOffer` accepts `walletAttestation: "required"`, which limits a
+  `pre_authorized_code` offer to wallets attested by a provider the
+  installation trusts, and `expectedWallet`, which limits it to one wallet
+  unit and requires `walletAttestation`. Both need a customer-controlled
+  deployment with wallet attestation switched on for the project environment;
+  otherwise the API answers `400` `validation_error`.
+- Issuances carry `failureCode`, the reason an issuance ended `failed`, and
+  `receipt`, the identifiers and hashes recorded when the credential was
+  issued. The SDK dropped both. Customer-controlled deployments return them;
+  they are `undefined` on the legacy hosted gateway. A code this SDK does not
+  list is accepted as a string.
+- `policies.create()` accepts `profile` (`haip`, `diip` or `it_wallet`),
+  `authorizationRequestScheme` and `trustSourceId` on customer-controlled
+  deployments. The legacy hosted gateway ignores all three. The SDK used to
+  drop a `profile` passed from JavaScript, so the policy became `haip`.
+  Policies return `profile`, which can also be `avp` (EU age verification),
+  and `authorizationRequestScheme`; both are `undefined` on the legacy hosted
+  gateway.
+- Add `client.walletProfiles.list()`, which returns each wallet profile with
+  its `status` for the key's project and mode (`available`,
+  `not_on_installation` or `not_enabled_for_project`), credential formats and
+  URI schemes. Customer-controlled deployments only. Export `WalletProfile`
+  and `WalletProfileList`.
+- `AuthboundClientError` has `detail`, the API's reason code that narrows an
+  error on `param`, such as `profile_not_enabled` or `profile_unavailable`.
+- The EUDI provider options accept the profiles `diip` and `it_wallet`.
+  Existing calls are unchanged. TypeScript code that lists every value of this
+  type, such as an exhaustive `switch` or `Record`, needs the two new ones.
+- When the browser SDK falls back from the event stream to polling, it polls
+  every 2 seconds while the API answers. The wait used to grow to 30 seconds,
+  so a finished verification could show up that late. Failed polls, including
+  `429`, still back off up to 30 seconds. `subscribeToStatus` starts polling
+  after one failed stream reconnect instead of five; with
+  `fallbackToPolling: false` the stream still reconnects five times.
 - On customer-controlled deployments, `credentialValiditySeconds` applies only
   to fixed-lifetime definitions. The minimum is 60 seconds and the maximum is
   the definition’s lifetime. The legacy hosted gateway rejects this option.

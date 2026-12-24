@@ -358,6 +358,9 @@ export function createClient(config: AuthboundClientConfig): AuthboundClient {
           clientToken,
           handleEvent,
           {
+            // One reconnect, then polling takes over. With polling disabled, the
+            // stream keeps its own, longer retry limit.
+            ...(fallbackToPolling ? { maxReconnectAttempts: 1 } : {}),
             onError: (error) => {
               // Don't start polling if already cleaned up
               if (isCleanedUp) return;

@@ -1,7 +1,9 @@
 /**
  * Polling-based status updates as SSE fallback.
  *
- * Uses exponential backoff: 1s, 2s, 4s, 8s, 16s, max 30s
+ * Healthy polls run after 1s, then every 2s, so a finished verification shows
+ * up quickly. Failed polls, including rate-limited ones, back off
+ * exponentially up to 30s until a poll succeeds again.
  */
 
 import type { ResolvedConfig } from "../client/config";
@@ -40,7 +42,10 @@ export interface PollingConfig {
   initialInterval: number;
   /** Maximum polling interval in ms (default: 30000) */
   maxInterval: number;
-  /** Backoff multiplier (default: 2) */
+  /**
+   * Growth factor of the interval (default: 2). It applies once while polls
+   * succeed, and after every failed poll.
+   */
   backoffMultiplier: number;
   /** Maximum total duration in ms (default: 300000 = 5 minutes) */
   maxDuration: number;
@@ -69,7 +74,8 @@ export interface PollingSubscriptionOptions {
 /**
  * Create a polling subscription for verification status updates.
  *
- * Uses exponential backoff to reduce server load while maintaining responsiveness.
+ * Polls at a steady interval while the server answers, and backs off
+ * exponentially while requests fail.
  *
  * @returns Cleanup function to stop polling
  */
@@ -89,6 +95,7 @@ export function createPollingSubscription(
   let isCleanedUp = false;
   let timeoutId: ReturnType<typeof setTimeout> | null = null;
   let activeAbortController: AbortController | null = null;
+  const steadyInterval = nextInterval(pollingConfig.initialInterval);
   let currentInterval = pollingConfig.initialInterval;
   let lastStatus: VerificationUiStatus = "idle";
   const startTime = Date.now();
@@ -100,6 +107,13 @@ export function createPollingSubscription(
     `/v1/verifications/${verificationId}/status`,
     config.gatewayUrl
   );
+
+  function nextInterval(interval: number): number {
+    return Math.min(
+      interval * pollingConfig.backoffMultiplier,
+      pollingConfig.maxInterval
+    );
+  }
 
   function hasReachedPollingDeadline(): boolean {
     return !Number.isFinite(pollingDeadline) || Date.now() >= pollingDeadline;
@@ -185,8 +199,9 @@ export function createPollingSubscription(
         return;
       }
 
-      // Schedule next poll with backoff
-      scheduleNextPoll();
+      // A healthy answer ends any backoff
+      currentInterval = Math.min(currentInterval, steadyInterval);
+      scheduleNextPoll(steadyInterval);
     } catch (error) {
       if (isCleanedUp) return;
 
@@ -197,7 +212,7 @@ export function createPollingSubscription(
 
       // A per-request timeout is retryable until the verification expires.
       if (error instanceof Error && error.name === "AbortError") {
-        scheduleNextPoll();
+        scheduleNextPoll(nextInterval(currentInterval));
         return;
       }
 
@@ -207,9 +222,9 @@ export function createPollingSubscription(
         console.error("[Authbound] Polling error:", authboundError.message);
       }
 
-      // For retryable errors, continue polling
+      // For retryable errors, continue polling with backoff
       if (authboundError.retryable) {
-        scheduleNextPoll();
+        scheduleNextPoll(nextInterval(currentInterval));
         return;
       }
 
@@ -237,7 +252,7 @@ export function createPollingSubscription(
     }
   }
 
-  function scheduleNextPoll(): void {
+  function scheduleNextPoll(followingInterval: number): void {
     if (isCleanedUp) return;
 
     const remainingTime = pollingDeadline - Date.now();
@@ -251,14 +266,8 @@ export function createPollingSubscription(
       console.log(`[Authbound] Next poll in ${delay}ms`);
     }
 
-    timeoutId = setTimeout(() => {
-      poll();
-      // Increase interval with backoff
-      currentInterval = Math.min(
-        currentInterval * pollingConfig.backoffMultiplier,
-        pollingConfig.maxInterval
-      );
-    }, delay);
+    currentInterval = followingInterval;
+    timeoutId = setTimeout(poll, delay);
   }
 
   function cleanup(): void {
