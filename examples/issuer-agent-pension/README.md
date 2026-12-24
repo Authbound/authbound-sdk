@@ -86,7 +86,7 @@ environment. See `.env.example` for the Authbound staging URL. Keep
 
 Run this example with its workspace SDK dependencies: `package.json` uses
 `workspace:*`, so `@authbound/server` resolves to the SDK source in this checkout,
-currently the 0.5.0 candidate, and not necessarily the version published on npm.
+currently the 0.6.0 candidate, and not necessarily the version published on npm.
 When building outside this workspace, pin an SDK release that includes
 credential-definition lifecycle operations.
 

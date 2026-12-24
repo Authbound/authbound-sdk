@@ -12,16 +12,35 @@ release repeatable.
   framework adapters cannot resolve an older core or server runtime.
 - Compatible fixes use patch releases; breaking pre-1.0 changes use minor
   releases with a separate release plan.
-- The published baseline is `0.4.0`; the next breaking release candidate is
-  `0.5.0`. Compatible fixes after that release use `0.5.x` patch releases.
-- SDK tags use `sdk-v<version>`, for example `sdk-v0.5.0`.
+- The published baseline is `0.5.0`; the next breaking release is `0.6.0`.
+  Compatible fixes after that release use `0.6.x` patch releases.
+- SDK tags use `sdk-v<version>`, for example `sdk-v0.6.0`.
 - Breaking SDK changes require a separate release plan before publishing.
-- A release candidate (`0.5.0-rc.N`) follows the same checklist but is
+- A release candidate (`0.6.0-rc.N`) follows the same checklist but is
   published with `--tag next`, never `latest`, so integrations can install the
   packed packages before the release. The final release then sets the version
   without the `-rc.N` suffix.
 
-### 0.5.0 Breaking-Change Plan
+### 0.6.0 Breaking-Change Plan
+
+Upgrade all six packages together. SDK 0.6.0 keeps contract revision
+`v1.2026-10-24.1`, so the API needs no change and 0.5.0 clients keep working.
+Integrations change their code before they upgrade:
+
+- Set `apiUrl` or `AUTHBOUND_API_URL`, and `gatewayUrl` in the browser packages.
+  There is no default host any more.
+- Pass `idempotencyKey` and `credentialDefinitionId` to `createOffer`, and
+  remove `vct`, `Deferred` and `haip://`.
+- Pass `verificationId` to `verifyResultToken`, and read `reason` on
+  `ResultTokenVerificationError`.
+- Replace the removed `PolicyPresets` with their `_EUDI` versions.
+
+Before tagging, install the packed 0.6.0 packages in an app and record a run
+against a deployment that serves this contract: a verification from creation to
+verified claims, a policy created with a wallet profile, `walletProfiles.list()`,
+and an issuance offer read back with its status.
+
+### Historical 0.5.0 Breaking-Change Plan
 
 Upgrade all six packages together. SDK 0.5.0 sends contract revision
 `v1.2026-10-24.1`; read `claimsStatus`, `claims`, and `claimsSalt` from
@@ -109,8 +128,8 @@ Use short conventional prefixes so release notes stay scannable:
 8. Tag the exact release commit:
 
    ```bash
-   git tag -a sdk-v0.5.0 -m "Authbound SDK 0.5.0"
-   git push origin main sdk-v0.5.0
+   git tag -a sdk-v0.6.0 -m "Authbound SDK 0.6.0"
+   git push origin main sdk-v0.6.0
    ```
 
 9. Wait for the `SDK Release Check` workflow to pass on the tag.

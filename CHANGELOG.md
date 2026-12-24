@@ -2,7 +2,11 @@
 
 All customer-visible changes to the Authbound public SDK are recorded here.
 
-## Unreleased
+## 0.6.0 - Unreleased
+
+Upgrade all six packages together. The API contract revision is unchanged, so
+0.5.0 clients keep working while you upgrade. Set `apiUrl` (or
+`AUTHBOUND_API_URL`) before you upgrade: it is now required.
 
 ### Breaking changes
 
@@ -136,7 +140,8 @@ All customer-visible changes to the Authbound public SDK are recorded here.
   and `WalletProfileList`.
 - `AuthboundClientError` has `detail`, the API's reason code that narrows an
   error on `param`, such as `profile_not_enabled` or `profile_unavailable`.
-- The EUDI provider options accept the profiles `diip` and `it_wallet`.
+- The EUDI provider options accept the profiles `diip` and `it_wallet` on
+  customer-controlled deployments. The legacy hosted gateway refuses both.
   Existing calls are unchanged. TypeScript code that lists every value of this
   type, such as an exhaustive `switch` or `Record`, needs the two new ones.
 - When the browser SDK falls back from the event stream to polling, it polls
