@@ -2,7 +2,7 @@
 
 All customer-visible changes to the Authbound public SDK are recorded here.
 
-## 0.6.0 - Unreleased
+## 0.6.0 - 2026-12-24
 
 Upgrade all six packages together. The API contract revision is unchanged, so
 0.5.0 clients keep working while you upgrade. There is no default API host any
