@@ -39,6 +39,7 @@ import {
 import type {
   AuthboundConfig,
   CreateVerificationResponse,
+  IssuanceWebhookEvent,
   WebhookEvent,
 } from "../core/types";
 import { parseConfig } from "../core/types";
@@ -57,7 +58,7 @@ import {
 
 export interface HandlersOptions {
   /**
-   * Custom handler called when a webhook event is received.
+   * Custom handler called when a verification webhook event is received.
    * Use this to sync verification status with your database.
    */
   onWebhook?: (event: WebhookEvent) => void | Promise<void>;
@@ -84,6 +85,12 @@ export interface HandlersOptions {
    * Custom handler called when a failed webhook event is received.
    */
   onFailed?: (event: WebhookEvent) => void | Promise<void>;
+
+  /**
+   * Custom handler called when an `issuance.failed` webhook event is received.
+   * Issuance events reach only this handler, not `onWebhook`.
+   */
+  onIssuanceFailed?: (event: IssuanceWebhookEvent) => void | Promise<void>;
 
   /**
    * Custom handler to validate the webhook signature.
@@ -221,6 +228,7 @@ async function handleWebhook(
       onWebhook: options.onWebhook,
       onVerified: options.onVerified,
       onFailed: options.onFailed,
+      onIssuanceFailed: options.onIssuanceFailed,
     })
   );
 }

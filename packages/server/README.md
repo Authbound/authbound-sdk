@@ -12,7 +12,7 @@
 - **Middleware-based route protection** - Automatically redirect unverified users
 - **Encrypted verification context cookies** - Stateless, secure route access state
 - **Flexible verification requirements** - Support for identity verification, age gating, and assurance levels
-- **Webhook handling** - Backend reconciliation for verification events
+- **Webhook handling** - Backend reconciliation for verification events and failed issuances
 - **TypeScript-first** - Full type safety with Zod validation
 
 ## Installation
@@ -33,11 +33,12 @@ Requires Node.js 18 or newer. Framework adapters use optional peer dependencies,
 
 `jose` is installed with the package and does not need to be added separately.
 
-Every API call needs the Authbound API host your key belongs to, as `apiUrl`
-or the `AUTHBOUND_API_URL` environment variable. A key works only on the host
-that issued it, so there is no default host: the client throws
-`MISSING_API_URL` without one, and `INVALID_API_URL` for a value such as
-`sandbox.example.com` that is not an absolute http(s) URL.
+Every API call needs the Authbound API host your key belongs to. Pass it as
+`apiUrl` to `AuthboundClient`, `createVerification` and `getVerificationStatus`;
+the framework handlers also read the `AUTHBOUND_API_URL` environment variable. A
+key works only on the host that issued it, so there is no default host: the
+client throws `MISSING_API_URL` without one, and `INVALID_API_URL` for a value
+such as `sandbox.example.com` that is not an absolute http(s) URL.
 
 ### Errors
 
@@ -46,8 +47,10 @@ API calls throw `AuthboundClientError` with:
 - `code`: the API error code, or an SDK code such as `MISSING_API_URL`,
   `INVALID_API_URL`, `NETWORK_ERROR` (the host could not be reached; `cause`
   holds the underlying error) or `TIMEOUT`
-- `statusCode`, `param` (the request field the error is about) and `requestId`
-  (the API's `x-request-id`; quote it when you contact support)
+- `statusCode`, `param` (the request field the error is about), `detail` (a
+  reason code that narrows the error on `param`, such as
+  `profile_not_enabled`) and `requestId` (the API's `x-request-id`; quote it
+  when you contact support)
 - `details`: structured details the API returned, such as validation issues
 
 ## OpenID4VC Issuance
@@ -89,7 +92,7 @@ const offer = await authbound.openId4Vc.issuance.createOffer({
 console.log(offer.offerUri);
 ```
 
-`authbound.issuer.credentialDefinitions.create()` creates and returns a published definition. Published definitions are immutable: create a new credential-definition ID and VCT version for every change.
+`authbound.issuer.credentialDefinitions.create()` creates and returns a published definition. Pass its `credentialDefinitionId` to `createOffer`. Published definitions are immutable: create a new credential-definition ID and VCT version for every change.
 
 ### Customer-controlled deployments
 
@@ -166,6 +169,8 @@ const verification = await authbound.verifications.create({
 ```
 
 Each selected claim is requested, required, and returned after verification. To require an exact value, use an object such as `{ claim: "Employee.department", values: ["Finance"] }` in `requestedClaims`. Values can be strings, safe integers, or booleans. The returned `policy.returnAttrs` is read-only metadata; passing it to `policies.create` is rejected. Existing saved policies retain their stored output selection.
+
+On customer-controlled deployments, `profile` sets the wallet profile of a policy: `haip` (the default), `diip` or `it_wallet`. `authbound.walletProfiles.list()` returns the `status` of each profile for your key's project and mode; create policies with the ones that are `available`.
 
 ## Quick Start
 
@@ -344,6 +349,74 @@ The handlers verify the `X-Authbound-Signature` header against the raw body
 with `webhookSecret`. To verify it yourself, pass `validateWebhookSignature`
 (see Webhook Security below).
 
+An endpoint subscribed to `issuance.failed` receives it when a credential
+issuance ends `failed`. The handlers acknowledge it and pass it to
+`onIssuanceFailed`, never to `onWebhook`, `onVerified` or `onFailed`. Its
+`data.object` carries the issuance `id`, `credentialDefinitionId` and
+`failureCode` (or `null`):
+
+```typescript
+export const { GET, POST, DELETE } = createAuthboundHandlers(authboundConfig, {
+  onIssuanceFailed: async (event) => {
+    const { id, failureCode } = event.data.object;
+    if (failureCode === "user_mismatch") {
+      // Someone other than the offer's expected user signed in.
+    }
+    await db.issuances.update({ where: { id }, data: { failed: true } });
+  },
+});
+```
+
+The API may add event types after your SDK version. The handlers answer `200`
+to a signed, well-formed event of a type they do not know and pass it to no
+callback, so the delivery does not fail. They still refuse a missing, invalid
+or expired signature, invalid JSON, an event without the standard envelope
+(`id`, `object: "event"`, `api_version: "v1"`, `contract_revision`,
+`created` in whole Unix seconds, `livemode`, a non-empty string `type`, and an
+object in `data.object`), and an event of a known type whose payload does not
+match that type.
+
+To parse event bodies yourself, verify the signature first, then call
+`parseWebhookEvent`. It returns `known` with the event typed as
+`AnyWebhookEvent`, `unknown` with the `type` of a well-formed event this SDK
+version does not know, or `invalid`. Answer invalid JSON and `invalid` with a
+`4xx` status, and `unknown` with a `2xx` status without acting on it:
+
+```typescript
+import { parseWebhookEvent, verifyWebhookSignature } from "@authbound/server";
+
+const rawBody = await request.text();
+const isValid = verifyWebhookSignature({
+  payload: rawBody,
+  signature: request.headers.get("x-authbound-signature") ?? "",
+  secret: process.env.AUTHBOUND_WEBHOOK_SECRET!,
+});
+if (!isValid) {
+  return new Response(null, { status: 401 });
+}
+
+let body: unknown;
+try {
+  body = JSON.parse(rawBody);
+} catch {
+  return new Response(null, { status: 400 });
+}
+
+const parsed = parseWebhookEvent(body);
+if (parsed.kind === "invalid") {
+  return new Response(null, { status: 400 });
+}
+if (parsed.kind === "known") {
+  await handleEvent(parsed.event);
+}
+return new Response(null, { status: 200 });
+```
+
+`AnyWebhookEventSchema` accepts every event type this SDK version knows, and
+`event.type === "issuance.failed"` narrows `event.data.object` to the issuance.
+`WebhookEventSchema` accepts verification events only. Both reject event types
+this SDK version does not know.
+
 Webhooks and events never carry claims.
 
 ### Verification Results and Claims
@@ -504,6 +577,7 @@ interface HandlersOptions {
   onWebhook?: (event: WebhookEvent) => void | Promise<void>;
   onVerified?: (event: WebhookEvent) => void | Promise<void>;
   onFailed?: (event: WebhookEvent) => void | Promise<void>;
+  onIssuanceFailed?: (event: IssuanceWebhookEvent) => void | Promise<void>;
   onVerificationCreated?: (response: CreateVerificationResponse) => void | Promise<void>;
   validateWebhookSignature?: (request, rawBody: string) => boolean | Promise<boolean>;
   getUserRef?: (request) => string | Promise<string>;

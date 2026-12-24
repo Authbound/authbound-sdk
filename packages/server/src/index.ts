@@ -67,14 +67,18 @@ export {
 } from "./core/session-finalization";
 // Core Types
 export type {
+  AnyWebhookEvent,
   AssuranceLevel,
   AuthboundClaims,
   AuthboundConfig,
   AuthboundVerificationContext,
   CookieOptions,
   CreateVerificationResponse,
+  IssuanceFailedEventObject,
+  IssuanceWebhookEvent,
   LastError,
   MiddlewareResult,
+  ParsedWebhookEvent,
   ProtectedRouteConfig,
   RoutesConfig,
   VerificationEventObject,
@@ -88,16 +92,20 @@ export type {
 } from "./core/types";
 // Core Utilities
 export {
+  AnyWebhookEventSchema,
   AssuranceLevelSchema,
   AuthboundClaimsSchema,
   AuthboundConfigSchema,
   CookieOptionsSchema,
   checkRequirements,
   getDefaultCookieOptions,
+  IssuanceFailedEventObjectSchema,
+  IssuanceWebhookEventSchema,
   LastErrorSchema,
   mapVerificationEventStatusToVerificationStatus,
   ProtectedRouteConfigSchema,
   parseConfig,
+  parseWebhookEvent,
   RoutesConfigSchema,
   VerificationEventObjectSchema,
   VerificationEventStatusSchema,
@@ -193,6 +201,8 @@ export {
   type VerificationList,
   type VerificationStatus as ApiVerificationStatus,
   type VerifySignatureOptions,
+  type WalletProfile,
+  type WalletProfileList,
 } from "./core/client";
 export {
   createHandlerClient,

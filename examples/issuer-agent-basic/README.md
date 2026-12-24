@@ -41,4 +41,4 @@ On a customer-controlled deployment, `create()` takes localized `display` entrie
 
 Published definitions are immutable. Change a definition by creating a new credential-definition ID and VCT version rather than editing the published version.
 
-`metadata` is authenticated management metadata; it is not wallet-discoverable issuer or credential metadata. Do not put secrets or personal data in definition titles, claim labels, aliases, rendering, or metadata. `rendering` accepts only six-digit colors and Authbound-owned presets, not arbitrary SVG, HTML, CSS, or customer templates.
+Offer `metadata` is accepted by the hosted gateway only. Customer-controlled deployments reject it. `metadata` is authenticated management metadata; it is not wallet-discoverable issuer or credential metadata. Do not put secrets or personal data in definition titles, claim labels, aliases, rendering, or metadata. `rendering` accepts only six-digit colors and Authbound-owned presets, not arbitrary SVG, HTML, CSS, or customer templates.

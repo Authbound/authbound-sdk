@@ -99,6 +99,7 @@ export const WebhookEventTypeSchema = z.enum([
   "verification.expired",
 ]);
 
+/** A verification webhook event. `AnyWebhookEvent` also covers issuance. */
 export type WebhookEvent = {
   id: string;
   object: "event";
@@ -178,6 +179,126 @@ export const WebhookEventSchema = z
       });
     }
   });
+
+/**
+ * The issuance an `issuance.failed` event carries. Its members use the public
+ * issuance's camelCase names, unlike a verification event object's.
+ */
+export type IssuanceFailedEventObject = {
+  id: string;
+  object: "openid4vc_issuance";
+  status: "failed";
+  credentialDefinitionId: string;
+  /**
+   * Why the issuance failed, or `null`. The codes are `user_mismatch`,
+   * `user_declined`, `sign_in_refused`, `sign_in_provider_error`,
+   * `sign_in_provider_unavailable` and `sign_in_setting_changed`; any other
+   * string is accepted so that a code added later does not fail delivery.
+   */
+  failureCode: string | null;
+  livemode: boolean;
+};
+
+export const IssuanceFailedEventObjectSchema = z.object({
+  id: z.string(),
+  object: z.literal("openid4vc_issuance"),
+  status: z.literal("failed"),
+  credentialDefinitionId: z.string(),
+  failureCode: z.string().nullable(),
+  livemode: z.boolean(),
+});
+
+/** An `issuance.failed` webhook event. */
+export type IssuanceWebhookEvent = {
+  id: string;
+  object: "event";
+  api_version: typeof AUTHBOUND_API_VERSION;
+  contract_revision: string;
+  created: number;
+  livemode: boolean;
+  type: "issuance.failed";
+  data: {
+    object: IssuanceFailedEventObject;
+  };
+};
+
+export const IssuanceWebhookEventSchema = z.object({
+  id: z.string(),
+  object: z.literal("event"),
+  api_version: z.literal(AUTHBOUND_API_VERSION),
+  contract_revision: z.string(),
+  created: z.number(),
+  livemode: z.boolean(),
+  type: z.literal("issuance.failed"),
+  data: z.object({
+    object: IssuanceFailedEventObjectSchema,
+  }),
+});
+
+/**
+ * Every webhook event type this SDK version describes: a verification event
+ * (`WebhookEvent`) or an issuance event. Narrow on `type`. The API may add
+ * event types later; `parseWebhookEvent` tells those apart from malformed
+ * events.
+ */
+export type AnyWebhookEvent = WebhookEvent | IssuanceWebhookEvent;
+
+export const AnyWebhookEventSchema = z.union([
+  WebhookEventSchema,
+  IssuanceWebhookEventSchema,
+]);
+
+const KNOWN_WEBHOOK_EVENT_TYPES: ReadonlySet<string> = new Set([
+  ...WebhookEventTypeSchema.options,
+  IssuanceWebhookEventSchema.shape.type.value,
+]);
+
+/** The fields every webhook event carries, whatever its type. */
+const WebhookEventEnvelopeSchema = z.object({
+  id: z.string(),
+  object: z.literal("event"),
+  api_version: z.literal(AUTHBOUND_API_VERSION),
+  contract_revision: z.string(),
+  created: z.number().int(),
+  livemode: z.boolean(),
+  type: z.string().min(1),
+  data: z.object({
+    object: z.record(z.string(), z.unknown()),
+  }),
+});
+
+/**
+ * The result of `parseWebhookEvent`:
+ * - `known`: an event this SDK version describes, parsed as `AnyWebhookEvent`.
+ * - `unknown`: a well-formed event whose type this SDK version does not know,
+ *   such as one added to the API later. Acknowledge it with a 2xx status.
+ * - `invalid`: not a well-formed event, or an event of a known type whose
+ *   payload does not match that type.
+ */
+export type ParsedWebhookEvent =
+  | { kind: "known"; event: AnyWebhookEvent }
+  | { kind: "unknown"; type: string }
+  | { kind: "invalid"; error: z.ZodError };
+
+/**
+ * Classify a webhook request body that has already passed signature
+ * verification. A known type with a malformed payload is `invalid`, never
+ * `unknown`.
+ */
+export function parseWebhookEvent(body: unknown): ParsedWebhookEvent {
+  const known = AnyWebhookEventSchema.safeParse(body);
+  if (known.success) {
+    return { kind: "known", event: known.data };
+  }
+  const envelope = WebhookEventEnvelopeSchema.safeParse(body);
+  if (!envelope.success) {
+    return { kind: "invalid", error: envelope.error };
+  }
+  if (KNOWN_WEBHOOK_EVENT_TYPES.has(envelope.data.type)) {
+    return { kind: "invalid", error: known.error };
+  }
+  return { kind: "unknown", type: envelope.data.type };
+}
 
 export const AuthboundClaimsSchema = z.object({
   sub: z.string(),
@@ -289,7 +410,7 @@ export const AuthboundConfigSchema = z.object({
   apiKey: z.string().min(1, "API key is required"),
   /** Publishable key used to verify client-token status requests */
   publishableKey: z.string().optional(),
-  /** Authbound API URL. Defaults to "https://api.authbound.io" */
+  /** The API host your key belongs to. Defaults to `AUTHBOUND_API_URL`; one of them is required. */
   apiUrl: z.string().url().optional(),
   /** Secret key for JWT encryption (min 32 characters recommended) */
   secret: z.string().min(32, "Secret must be at least 32 characters"),
@@ -316,7 +437,7 @@ export interface AuthboundConfig {
   apiKey: string;
   /** Publishable key used to verify client-token status requests */
   publishableKey?: string;
-  /** Authbound API URL. Defaults to "https://api.authbound.io" */
+  /** The API host your key belongs to. Defaults to `AUTHBOUND_API_URL`; one of them is required. */
   apiUrl?: string;
   /** Secret key for JWT encryption (min 32 characters recommended) */
   secret: string;

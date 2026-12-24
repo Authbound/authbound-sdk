@@ -13,6 +13,7 @@ import type {
   CreateCoreCredentialDefinitionOptions,
   CreateCredentialDefinitionDraftOptions,
   CreateCredentialDefinitionOptions,
+  CreateOpenId4VcIssuanceOfferOptions,
   CredentialDefinition,
   DraftCredentialDefinition,
   PublishedCredentialDefinition,
@@ -685,6 +686,152 @@ describe("AuthboundClient issuer APIs", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it.each([
+    "haip://",
+    "haip-vci://",
+    "",
+  ] as const)("rejects unsupported offer scheme %j before fetching", async (urlScheme) => {
+    await expect(
+      createClient().openId4Vc.issuance.createOffer({
+        credentialDefinitionId: "pension_credential_v1",
+        claims: {},
+        idempotencyKey: "idem_123",
+        // @ts-expect-error JavaScript callers can supply unsupported schemes.
+        urlScheme,
+      })
+    ).rejects.toMatchObject({
+      name: "AuthboundClientError",
+      code: "VALIDATION_ERROR",
+      statusCode: 400,
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("sends the definition ID with the supported offer scheme", async () => {
+    const fetchMock = vi.fn(async (_url: string, _request: RequestInit) =>
+      jsonResponse(offerResponse)
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const options = {
+      credentialDefinitionId: "pension_credential_v1",
+      claims: {},
+      issuanceMode: "InTime",
+      urlScheme: "openid-credential-offer://",
+      credentialValiditySeconds: 3600,
+    } as const;
+
+    const result = await createClient().openId4Vc.issuance.createOffer({
+      ...options,
+      idempotencyKey: "idem_123",
+    });
+
+    const request = fetchMock.mock.calls[0]?.[1];
+    expect(JSON.parse(request?.body as string)).toEqual(options);
+    expect(result.issuanceMode).toBe("InTime");
+  });
+
+  it.each([
+    undefined,
+    null,
+    "",
+    "  ",
+    42,
+  ])("requires a nonblank definition ID", async (credentialDefinitionId) => {
+    await expect(
+      createClient().openId4Vc.issuance.createOffer({
+        // @ts-expect-error Untyped callers can omit or supply an invalid ID.
+        credentialDefinitionId,
+        claims: {},
+        idempotencyKey: "idem_123",
+      })
+    ).rejects.toMatchObject({
+      message: "credentialDefinitionId is required",
+      name: "AuthboundClientError",
+      code: "VALIDATION_ERROR",
+      statusCode: 400,
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {},
+    { credentialDefinitionId: "pension_credential_v1" },
+  ])("rejects the removed VCT option before fetching", async (identifier) => {
+    await expect(
+      createClient().openId4Vc.issuance.createOffer({
+        ...identifier,
+        // @ts-expect-error The public createOffer API no longer accepts vct.
+        vct: "urn:vc:authbound:pension:1.0",
+        claims: {},
+        idempotencyKey: "idem_123",
+      })
+    ).rejects.toMatchObject({
+      message: "createOffer no longer accepts vct. Use credentialDefinitionId.",
+      name: "AuthboundClientError",
+      code: "VALIDATION_ERROR",
+      statusCode: 400,
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  const invalidKeys: Pick<
+    CreateOpenId4VcIssuanceOfferOptions,
+    "idempotencyKey"
+  >[] = [
+    // @ts-expect-error Offer creation requires an idempotency key.
+    {},
+    { idempotencyKey: "" },
+    { idempotencyKey: "  " },
+    // @ts-expect-error A JavaScript caller may supply a numeric record ID.
+    { idempotencyKey: 42 },
+    // @ts-expect-error Object keys must be rejected before sending a request.
+    { idempotencyKey: {} },
+    // @ts-expect-error A key cannot be null.
+    { idempotencyKey: null },
+  ];
+
+  it.each(
+    invalidKeys
+  )("requires a nonblank idempotency key before creating an offer", async (key) => {
+    await expect(
+      createClient().openId4Vc.issuance.createOffer({
+        ...key,
+        credentialDefinitionId: "pension_credential_v1",
+        claims: {},
+      })
+    ).rejects.toMatchObject({
+      name: "AuthboundClientError",
+      code: "VALIDATION_ERROR",
+      statusCode: 400,
+      message: "idempotencyKey is required",
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("excludes the legacy HAIP scheme from createOffer options", () => {
+    const options = {
+      credentialDefinitionId: "pension_credential_v1",
+      urlScheme: "haip://",
+      claims: {},
+      idempotencyKey: "idem_123",
+    } as const;
+    // @ts-expect-error Only the shared OpenID credential offer scheme is supported.
+    expectTypeOf(options).toExtend<CreateOpenId4VcIssuanceOfferOptions>();
+  });
+
+  it("reads legacy hosted deferred issuances", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse({ ...offerResponse, issuanceMode: "Deferred" })
+      )
+    );
+
+    await expect(
+      createClient().openId4Vc.issuance.get("iss_123")
+    ).resolves.toMatchObject({ issuanceMode: "Deferred" });
+  });
+
   it("creates an OpenID4VC issuance offer and sends idempotency as a header", async () => {
     const fetchMock = vi.fn(async () => jsonResponse(offerResponse));
     vi.stubGlobal("fetch", fetchMock);
@@ -696,7 +843,7 @@ describe("AuthboundClient issuer APIs", () => {
         Pension: { startDate: "2025-01-01" },
       },
       issuanceMode: "InTime",
-      txCode: "1234",
+      txCode: "123456",
       idempotencyKey: "idem_123",
     });
 
@@ -722,7 +869,7 @@ describe("AuthboundClient issuer APIs", () => {
         Pension: { startDate: "2025-01-01" },
       },
       issuanceMode: "InTime",
-      txCode: "1234",
+      txCode: "123456",
     });
   });
 
@@ -734,6 +881,7 @@ describe("AuthboundClient issuer APIs", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     await createClient().openId4Vc.issuance.createOffer({
+      idempotencyKey: "idem_123",
       credentialDefinitionId: "event-ticket-admission-v1",
       claims: { event_id: "event_123", ticket_id: "ticket_123" },
       grantType,
@@ -749,6 +897,162 @@ describe("AuthboundClient issuer APIs", () => {
     expect(JSON.parse(request.body as string)).toMatchObject({
       grantType,
     });
+  });
+
+  it("sends expectedSubject with an authorization_code offer", async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(offerResponse));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await createClient().openId4Vc.issuance.createOffer({
+      idempotencyKey: "idem_123",
+      credentialDefinitionId: "employee_badge_v1",
+      claims: { employee_number: "E-1001" },
+      grantType: "authorization_code",
+      expectedSubject: "user-123",
+    });
+
+    const [, request] = fetchMock.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(JSON.parse(request.body as string)).toEqual({
+      credentialDefinitionId: "employee_badge_v1",
+      claims: { employee_number: "E-1001" },
+      grantType: "authorization_code",
+      expectedSubject: "user-123",
+    });
+  });
+
+  it("omits expectedSubject from the request body when it is not set", async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(offerResponse));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await createClient().openId4Vc.issuance.createOffer({
+      idempotencyKey: "idem_123",
+      credentialDefinitionId: "employee_badge_v1",
+      claims: { employee_number: "E-1001" },
+      grantType: "authorization_code",
+      expectedSubject: undefined,
+    });
+
+    const [, request] = fetchMock.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(JSON.parse(request.body as string)).not.toHaveProperty(
+      "expectedSubject"
+    );
+  });
+
+  it("sends walletAttestation and expectedWallet with a pre-authorized offer", async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(offerResponse));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await createClient().openId4Vc.issuance.createOffer({
+      idempotencyKey: "idem_123",
+      credentialDefinitionId: "employee_badge_v1",
+      claims: { employee_number: "E-1001" },
+      grantType: "pre_authorized_code",
+      walletAttestation: "required",
+      expectedWallet: {
+        providerIssuer: "https://wallet.example.com",
+        statusListUri: "https://wallet.example.com/status/1",
+        statusListIndex: 42,
+      },
+    });
+
+    const [, request] = fetchMock.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(JSON.parse(request.body as string)).toEqual({
+      credentialDefinitionId: "employee_badge_v1",
+      claims: { employee_number: "E-1001" },
+      grantType: "pre_authorized_code",
+      walletAttestation: "required",
+      expectedWallet: {
+        providerIssuer: "https://wallet.example.com",
+        statusListUri: "https://wallet.example.com/status/1",
+        statusListIndex: 42,
+      },
+    });
+  });
+
+  it.each([
+    "user_mismatch",
+    "code_added_later",
+  ])("keeps failureCode %s on a failed issuance", async (failureCode) => {
+    const failed = {
+      ...offerResponse,
+      status: "failed",
+      failureCode,
+      receipt: null,
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(jsonResponse(failed))
+        .mockResolvedValueOnce(jsonResponse({ object: "list", data: [failed] }))
+    );
+
+    const { issuance } = createClient().openId4Vc;
+
+    expect(await issuance.get("iss_failed")).toMatchObject({
+      status: "failed",
+      failureCode,
+      receipt: null,
+    });
+    expect((await issuance.list()).data[0]).toMatchObject({ failureCode });
+  });
+
+  it.each([
+    { restriction: "no wallet attestation", walletAttestation: null },
+    {
+      restriction: "a wallet attestation",
+      walletAttestation: {
+        providerIssuer: "https://wallet.example.com",
+        walletUnit: {
+          statusListUri: "https://wallet.example.com/status/1",
+          statusListIndex: 42,
+        },
+        keyAttestationSha256: "c".repeat(64),
+      },
+    },
+  ])("keeps the receipt of a credential issued with $restriction", async ({
+    walletAttestation,
+  }) => {
+    const receipt = {
+      object: "issuance_receipt",
+      credentialSha256: "a".repeat(64),
+      holderJkt: "h".repeat(43),
+      issuedAt: timestamp,
+      validUntil: timestamp,
+      credentialIssuer: "https://issuer.example.com",
+      vct: "urn:example:employee-badge:1",
+      credentialDefinitionId: "employee_badge_v1",
+      credentialDefinitionVersion: 1,
+      proofSha256: "b".repeat(64),
+      walletAttestation,
+    };
+    const issued = {
+      ...offerResponse,
+      status: "credential_issued",
+      failureCode: null,
+      receipt,
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(jsonResponse(issued))
+        .mockResolvedValueOnce(jsonResponse({ object: "list", data: [issued] }))
+    );
+
+    const { issuance } = createClient().openId4Vc;
+
+    expect((await issuance.get("iss_issued")).receipt).toEqual(receipt);
+    expect((await issuance.list()).data[0]?.receipt).toEqual(receipt);
   });
 
   it.each([
@@ -785,7 +1089,7 @@ describe("AuthboundClient issuer APIs", () => {
     });
   });
 
-  it("preserves hosted issuance responses without credential status fields", async () => {
+  it("preserves hosted issuance responses without credential status, failure code or receipt", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => jsonResponse(offerResponse))
@@ -795,6 +1099,8 @@ describe("AuthboundClient issuer APIs", () => {
 
     expect(result.credentialStatus).toBeUndefined();
     expect(result.revokedAt).toBeUndefined();
+    expect(result.failureCode).toBeUndefined();
+    expect(result.receipt).toBeUndefined();
   });
 
   it("rejects invalid issuance credential status and omitted offer links", async () => {
@@ -935,8 +1241,10 @@ describe("AuthboundClient issuer APIs", () => {
 
     await expect(
       createClient().openId4Vc.issuance.createOffer({
+        idempotencyKey: "idem_123",
         credentialDefinitionId: "event-ticket-admission-v1",
         claims: { event_id: "event_123", ticket_id: "ticket_123" },
+        // @ts-expect-error JavaScript callers can still send unsupported modes.
         issuanceMode: "Deferred",
       })
     ).rejects.toMatchObject({
@@ -955,7 +1263,8 @@ describe("AuthboundClient issuer APIs", () => {
 
     await expect(
       createClient().openId4Vc.issuance.createOffer({
-        vct: "urn:vc:authbound:pension:1.0",
+        idempotencyKey: "idem_123",
+        credentialDefinitionId: "pension_credential_v1",
         claims: { Pension: { startDate: "2025-01-01" } },
       })
     ).rejects.toMatchObject({
@@ -1009,7 +1318,8 @@ describe("AuthboundClient issuer APIs", () => {
     let thrown: unknown;
     try {
       await createClient().openId4Vc.issuance.createOffer({
-        vct: "urn:vc:authbound:pension:1.0",
+        idempotencyKey: "idem_123",
+        credentialDefinitionId: "pension_credential_v1",
         claims: { Pension: { startDate: "2025-01-01" } },
       });
     } catch (error) {

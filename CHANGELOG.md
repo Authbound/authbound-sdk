@@ -2,7 +2,14 @@
 
 All customer-visible changes to the Authbound public SDK are recorded here.
 
-## Unreleased
+## 0.6.0 - 2026-12-24
+
+Upgrade all six packages together. The API contract revision is unchanged, so
+0.5.0 clients keep working while you upgrade. There is no default API host any
+more. In `@authbound/server`, `AuthboundClient`, `createVerification` and
+`getVerificationStatus` need `apiUrl` in the call, for example
+`apiUrl: process.env.AUTHBOUND_API_URL!`; they do not read the variable
+themselves. The framework handlers and `@authbound/nextjs/server` do.
 
 ### Changes
 
@@ -15,17 +22,31 @@ All customer-visible changes to the Authbound public SDK are recorded here.
 
 ### Breaking changes
 
+- `createOffer` removes the `vct` option and requires a nonblank
+  `credentialDefinitionId`. Pass the ID of the published definition and remove
+  `vct` from the offer request.
+- `createOffer` requires an `idempotencyKey` and sends it in the
+  `Idempotency-Key` header. Reuse the same key when retrying the same offer.
+- `CreateOpenId4VcIssuanceOfferOptions` removes `Deferred` from `issuanceMode`
+  and `haip://` from `urlScheme`. Use `InTime` when specifying a mode.
+  When migrating from `haip://`, use `openid-credential-offer://` on both
+  customer-controlled deployments and the legacy hosted gateway. HAIP 1.0
+  §4.2 specifies `haip-vci://`, but no Authbound deployment accepts it yet.
+  `createOffer` rejects any supplied scheme other than `openid-credential-offer://`
+  before sending the request. Existing hosted `Deferred` offers remain readable.
 - `apiUrl` is required. The built-in `https://api.authbound.io` default is
   gone: a key works only on the host that issued it, so the default sent test
-  keys to a host that refused them. Every package reports the same codes:
+  keys to a host that refused them. The server packages report
   `MISSING_API_URL` when no URL is set, `INVALID_API_URL` for a value that is
   not an absolute http(s) URL (such as `sandbox.example.com`), and
-  `NETWORK_ERROR` when the host cannot be reached.
+  `NETWORK_ERROR` when the host cannot be reached. The exceptions are below.
   - `@authbound/server`: `AuthboundClient`, `createVerification` and
     `getVerificationStatus` throw `AuthboundClientError` with these codes. The
     Express, Hono and `@authbound/server/next` handlers use `apiUrl`, else
     `AUTHBOUND_API_URL`, and throw `MISSING_API_URL` when they are created
-    without either.
+    without either. A malformed `apiUrl` in their config is still refused by
+    config validation (a `ZodError`), and a malformed `AUTHBOUND_API_URL` with
+    `INVALID_API_URL`.
   - `@authbound/nextjs/server`: the route factories (`createVerificationRoute`,
     `createStatusRoute`, `createSessionRoute` and the station routes) read
     `gatewayUrl`, else `AUTHBOUND_API_URL`, on each request, so importing a
@@ -38,8 +59,8 @@ All customer-visible changes to the Authbound public SDK are recorded here.
     h3 `500` with `data.code` `MISSING_API_URL` or `INVALID_API_URL` (was
     `CONFIG_MISSING`), and `502` with `NETWORK_ERROR`.
   - Browser SDK: `gatewayUrl` is required in `@authbound/core` `createClient`,
-    the React `AuthboundProvider` and the Vue `AuthboundPlugin`. Without it
-    `createClient` throws `config_invalid`. Before, the browser polled status
+    the React `AuthboundProvider` and the Vue `AuthboundPlugin`. With a missing
+    or malformed URL `createClient` throws `config_invalid`. Before, the browser polled status
     on `https://api.authbound.io` even when the server created the
     verification on another host. `DEFAULT_CONFIG.gatewayUrl` is removed.
   - The framework handlers answer `502` instead of `500` when the API host
@@ -68,9 +89,88 @@ All customer-visible changes to the Authbound public SDK are recorded here.
   (`pol_age_over_18_authbound_v1`, `pol_identity_basic_authbound_v1`,
   `pol_kyc_basic_authbound_v1`). No Authbound installation serves them; use
   `AGE_GATE_18_EUDI`, `IDENTITY_BASIC_EUDI` or `KYC_BASIC_EUDI`.
+  `PRESET_POLICIES` loses the same keys, and `getPresetPolicyId` no longer
+  resolves `age_over_18`, `identity_basic` and `kyc_basic`: add `_eudi`.
 
 ### Changes
 
+- Accept the `issuance.failed` webhook event, which the API sends to endpoints
+  subscribed to it when a credential issuance ends `failed`. The webhook
+  handlers in `@authbound/server` (Next.js, Express, Hono), Nuxt and
+  `@authbound/nextjs/server` answered it with `400` `INVALID_PAYLOAD`, which
+  ended its delivery. They now acknowledge it. The `@authbound/server`
+  handlers and `createWebhookRoute` also pass it to the new
+  `onIssuanceFailed` option. The Nuxt module's webhook route takes no
+  callbacks, so it only acknowledges the event. `onWebhook`, `onVerified`, `onFailed` and
+  `onEvent` still receive verification events only. Its `data.object` carries
+  the issuance `id`, `credentialDefinitionId` and `failureCode`
+  (`user_mismatch`, `user_declined`, `sign_in_refused`,
+  `sign_in_provider_error`, `sign_in_provider_unavailable`,
+  `sign_in_setting_changed`, or `null`); a code this SDK does not list is
+  accepted as a string. Export `IssuanceWebhookEvent`,
+  `IssuanceFailedEventObject` and their schemas, and `AnyWebhookEvent` with
+  `AnyWebhookEventSchema`, which parse every event type this SDK version knows
+  and narrow on `type`. `WebhookEvent` and `WebhookEventSchema` remain
+  verification events only.
+- Acknowledge webhook events of types this SDK version does not know. The
+  webhook handlers in `@authbound/server` (Next.js, Express, Hono), Nuxt and
+  `@authbound/nextjs/server` answered a signed event of a type added to the
+  API later with `400` `INVALID_PAYLOAD`, which ended its delivery. They now
+  answer `200` when the event has the standard envelope, and pass it to no
+  callback. A missing, invalid or expired signature, invalid JSON, a missing
+  or malformed envelope, an empty or non-string `type`, and a known type whose
+  payload does not match it are refused as before. New export
+  `parseWebhookEvent` classifies a parsed body as `known`, `unknown` or
+  `invalid` for code that handles webhook bodies itself.
+  `AnyWebhookEventSchema` and `WebhookEventSchema` still accept known event
+  types only.
+- `createOffer` accepts `expectedSubject`, which binds an `authorization_code`
+  offer to one user: the wallet gets its code only after that user signs in at
+  the project's sign-in provider and approves. Pass the user's stable ID at
+  that provider. It needs a customer-controlled deployment that supports it,
+  with user sign-in set up for the project environment; otherwise the API
+  answers `400` `validation_error`. The legacy hosted gateway does not accept
+  it. The value is never returned.
+- `createOffer` accepts `walletAttestation: "required"`, which limits a
+  `pre_authorized_code` offer to wallets attested by a provider the
+  installation trusts, and `expectedWallet`, which limits it to one wallet
+  unit and requires `walletAttestation`. Both need a customer-controlled
+  deployment with wallet attestation switched on for the project environment;
+  otherwise the API answers `400` `validation_error`.
+- Issuances carry `failureCode`, the reason an issuance ended `failed`, and
+  `receipt`, the identifiers and hashes recorded when the credential was
+  issued. The SDK dropped both. Customer-controlled deployments return them;
+  they are `undefined` on the legacy hosted gateway. A code this SDK does not
+  list is accepted as a string.
+- `policies.create()` accepts `profile` (`haip`, `diip` or `it_wallet`),
+  `authorizationRequestScheme` and `trustSourceId` on customer-controlled
+  deployments. The legacy hosted gateway ignores all three. The SDK used to
+  drop a `profile` passed from JavaScript, so the policy became `haip`.
+  Policies return `profile`, which can also be `avp` (EU age verification),
+  and `authorizationRequestScheme`; both are `undefined` on the legacy hosted
+  gateway.
+- Add `client.walletProfiles.list()`, which returns each wallet profile with
+  its `status` for the key's project and mode (`available`,
+  `not_on_installation` or `not_enabled_for_project`), credential formats and
+  URI schemes. Customer-controlled deployments only. Export `WalletProfile`
+  and `WalletProfileList`.
+- `AuthboundClientError` has `detail`, the API's reason code that narrows an
+  error on `param`, such as `profile_not_enabled` or `profile_unavailable`.
+- The EUDI provider options accept the profiles `diip` and `it_wallet` on
+  customer-controlled deployments. The legacy hosted gateway refuses both.
+  Existing calls are unchanged. TypeScript code that lists every value of this
+  type, such as an exhaustive `switch` or `Record`, needs the two new ones.
+- When the browser SDK falls back from the event stream to polling, it polls
+  every 2 seconds while the API answers. The wait used to grow to 30 seconds,
+  so a finished verification could show up that late. Failed polls, including
+  `429`, still back off up to 30 seconds. `subscribeToStatus` starts polling
+  after one failed stream reconnect instead of five; with
+  `fallbackToPolling: false` the stream still reconnects five times.
+- On customer-controlled deployments, `credentialValiditySeconds` applies only
+  to fixed-lifetime definitions. The minimum is 60 seconds and the maximum is
+  the definition’s lifetime. The legacy hosted gateway rejects this option.
+- `issuance.update()` is available on the hosted gateway. Customer-controlled
+  deployments reject updates to existing offers.
 - The secret key is a private field of `AuthboundClient`: `console.log`,
   `util.inspect` and `JSON.stringify` of a client no longer show it.
 - `@authbound/server` exports `PolicyPresets` and `PolicyId`, so code that

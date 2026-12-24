@@ -666,6 +666,10 @@ const PolicySchema = z.object({
   vct: z.string().nullable(),
   ecosystem: z.string().nullable(),
   format: z.enum(["dc+sd-jwt", "mso_mdoc"]).nullable(),
+  // The hosted gateway sends neither field. Both stay open strings so that one
+  // policy with a value added later does not fail the whole list.
+  profile: z.string().optional(),
+  authorization_request_scheme: z.string().optional(),
   requested_claims: z.array(z.string()),
   return_attrs: z.array(z.string()),
   status: PolicyStatusSchema,
@@ -677,6 +681,19 @@ const PolicySchema = z.object({
 const PolicyListSchema = z.object({
   object: z.literal("list"),
   data: z.array(PolicySchema),
+});
+
+const WalletProfileSchema = z.object({
+  object: z.literal("wallet_profile"),
+  id: z.string(),
+  status: z.string(),
+  formats: z.array(z.string()),
+  authorization_request_schemes: z.array(z.string()),
+});
+
+const WalletProfileListSchema = z.object({
+  object: z.literal("list"),
+  data: z.array(WalletProfileSchema),
 });
 
 const OpenId4VcIssuanceStatusSchema = z.enum([
@@ -693,6 +710,29 @@ const OpenId4VcIssuanceCredentialSchema = z.object({
   credentialDefinitionId: z.string(),
   format: PublicCredentialFormatSchema,
   status: z.string(),
+});
+
+const OpenId4VcIssuanceReceiptSchema = z.object({
+  object: z.literal("issuance_receipt"),
+  credentialSha256: z.string(),
+  holderJkt: z.string(),
+  issuedAt: z.string(),
+  validUntil: z.string(),
+  credentialIssuer: z.string(),
+  vct: z.string(),
+  credentialDefinitionId: z.string(),
+  credentialDefinitionVersion: z.number().int(),
+  proofSha256: z.string(),
+  walletAttestation: z
+    .object({
+      providerIssuer: z.string(),
+      walletUnit: z.object({
+        statusListUri: z.string(),
+        statusListIndex: z.number().int(),
+      }),
+      keyAttestationSha256: z.string(),
+    })
+    .nullable(),
 });
 
 const OpenId4VcIssuanceOfferSchema = z.object({
@@ -712,6 +752,10 @@ const OpenId4VcIssuanceOfferSchema = z.object({
   updatedAt: z.string(),
   metadata: z.record(z.string(), z.unknown()).optional(),
   expiresAt: z.string().optional(),
+  // The hosted gateway sends neither field. failureCode stays an open string
+  // so that a code added later does not fail parsing.
+  failureCode: z.string().nullable().optional(),
+  receipt: OpenId4VcIssuanceReceiptSchema.nullable().optional(),
 });
 
 const OpenId4VcIssuanceListSchema = z.object({
@@ -789,6 +833,25 @@ export interface CreatePolicyOptions {
   vct?: string;
   ecosystem?: string;
   format?: "dc+sd-jwt" | "mso_mdoc";
+  /**
+   * Customer-controlled deployments only; the hosted gateway ignores it. The
+   * wallet profile the policy uses, `haip` when omitted.
+   * `walletProfiles.list()` tells which profiles work for the key's project
+   * and mode.
+   */
+  profile?: "haip" | "diip" | "it_wallet";
+  /**
+   * Customer-controlled deployments only; the hosted gateway ignores it. The
+   * URI scheme of the wallet link, `openid4vp` when omitted. It decides which
+   * wallet app opens the link. The profile limits which schemes are allowed.
+   */
+  authorizationRequestScheme?: "openid4vp" | "haip-vp" | "mdoc-openid4vp";
+  /**
+   * Customer-controlled test installations only; the hosted gateway ignores
+   * it. The ID of one of the project's own trusted issuers, which replaces the
+   * installation's trust for the credential type in this policy.
+   */
+  trustSourceId?: string;
   idempotencyKey?: string;
 }
 
@@ -804,6 +867,13 @@ export interface Policy {
   vct?: string;
   ecosystem?: string;
   format?: "dc+sd-jwt" | "mso_mdoc";
+  /**
+   * `haip`, `diip`, `it_wallet`, or `avp` (EU age verification), which
+   * `create` does not accept. Absent on the hosted gateway.
+   */
+  profile?: string;
+  /** The URI scheme of the wallet link. Absent on the hosted gateway. */
+  authorizationRequestScheme?: string;
   requestedClaims: string[];
   returnAttrs: string[];
   status: "active" | "archived";
@@ -815,6 +885,28 @@ export interface Policy {
 export interface PolicyList {
   object: "list";
   data: Policy[];
+}
+
+/** Whether the key's project and mode can use one wallet profile. */
+export interface WalletProfile {
+  object: "wallet_profile";
+  /** The value to pass as a policy's `profile`: `haip`, `diip` or `it_wallet`. */
+  id: string;
+  /**
+   * `available`, `not_on_installation` (the installation does not serve the
+   * profile) or `not_enabled_for_project` (an installation admin must switch
+   * it on for this project and mode).
+   */
+  status: string;
+  /** The credential formats a policy with this profile can request. */
+  formats: string[];
+  /** The `authorizationRequestScheme` values a policy with this profile accepts. */
+  authorizationRequestSchemes: string[];
+}
+
+export interface WalletProfileList {
+  object: "list";
+  data: WalletProfile[];
 }
 
 export interface CancelVerificationOptions {
@@ -1137,15 +1229,43 @@ export type OpenId4VcIssuanceOffer = z.infer<
 export type OpenId4VcIssuanceList = z.infer<typeof OpenId4VcIssuanceListSchema>;
 
 export interface CreateOpenId4VcIssuanceOfferOptions {
-  credentialDefinitionId?: string;
-  vct?: string;
+  credentialDefinitionId: string;
   claims: Record<string, unknown>;
   grantType?: "pre_authorized_code" | "authorization_code";
-  issuanceMode?: "InTime" | "Deferred";
+  issuanceMode?: "InTime";
+  credentialValiditySeconds?: number;
   txCode?: string;
-  urlScheme?: "openid-credential-offer://" | "haip://";
+  /** Use the offer scheme supported by both customer-controlled and hosted deployments. */
+  urlScheme?: "openid-credential-offer://";
+  /** Hosted gateway only. Customer-controlled deployments reject offer metadata. */
   metadata?: Record<string, unknown>;
-  idempotencyKey?: string;
+  /**
+   * Customer-controlled deployments only. Binds the offer to one user: the
+   * wallet gets its code only after that user signs in at the project's
+   * sign-in provider and approves. Pass the user's stable ID there (such as
+   * the ID token's `sub`). Requires `grantType: "authorization_code"` and
+   * user sign-in set up for the project environment. It is never returned.
+   */
+  expectedSubject?: string;
+  /**
+   * Customer-controlled deployments only, with the `pre_authorized_code`
+   * grant. Only a wallet with a valid attestation from a wallet provider the
+   * installation trusts can redeem the offer. Wallet attestation must be
+   * switched on for the project environment.
+   */
+  walletAttestation?: "required";
+  /**
+   * Customer-controlled deployments only, with the `pre_authorized_code`
+   * grant. Restricts the offer to one wallet unit, named by its wallet
+   * provider and its entry in that provider's Token Status List. Requires
+   * `walletAttestation: "required"`.
+   */
+  expectedWallet?: {
+    providerIssuer: string;
+    statusListUri: string;
+    statusListIndex: number;
+  };
+  idempotencyKey: string;
 }
 
 export interface CredentialDefinitionClaimInput {
@@ -1316,6 +1436,11 @@ export class AuthboundClientError extends Error {
   readonly details?: unknown;
   /** The request field the API error is about, when it names one. */
   readonly param?: string;
+  /**
+   * A stable reason code that narrows the error on `param`, such as
+   * `profile_not_enabled`. Absent when the API gives no narrower reason.
+   */
+  readonly detail?: string;
   /** The API's `x-request-id` for the failed request. Quote it to support. */
   readonly requestId?: string;
 
@@ -1324,7 +1449,12 @@ export class AuthboundClientError extends Error {
     code: string,
     statusCode?: number,
     details?: unknown,
-    options?: { cause?: unknown; param?: string; requestId?: string }
+    options?: {
+      cause?: unknown;
+      param?: string;
+      detail?: string;
+      requestId?: string;
+    }
   ) {
     super(
       message,
@@ -1336,6 +1466,9 @@ export class AuthboundClientError extends Error {
     this.details = details;
     if (options?.param !== undefined) {
       this.param = options.param;
+    }
+    if (options?.detail !== undefined) {
+      this.detail = options.detail;
     }
     if (options?.requestId !== undefined) {
       this.requestId = options.requestId;
@@ -1438,12 +1571,26 @@ function mapPolicy(raw: z.infer<typeof PolicySchema>): Policy {
     vct: raw.vct ?? undefined,
     ecosystem: raw.ecosystem ?? undefined,
     format: raw.format ?? undefined,
+    profile: raw.profile,
+    authorizationRequestScheme: raw.authorization_request_scheme,
     requestedClaims: raw.requested_claims,
     returnAttrs: raw.return_attrs,
     status: raw.status,
     verificationConfigId: raw.verification_config_id ?? undefined,
     createdAt: raw.created_at,
     updatedAt: raw.updated_at,
+  };
+}
+
+function mapWalletProfile(
+  raw: z.infer<typeof WalletProfileSchema>
+): WalletProfile {
+  return {
+    object: raw.object,
+    id: raw.id,
+    status: raw.status,
+    formats: raw.formats,
+    authorizationRequestSchemes: raw.authorization_request_schemes,
   };
 }
 
@@ -1633,6 +1780,11 @@ export class AuthboundClient {
   readonly policies: PoliciesApi;
 
   /**
+   * Wallet profile APIs. Customer-controlled deployments only.
+   */
+  readonly walletProfiles: WalletProfilesApi;
+
+  /**
    * Verification Station APIs.
    */
   readonly stations: StationsApi;
@@ -1673,6 +1825,7 @@ export class AuthboundClient {
     // Initialize sub-APIs
     this.verifications = new VerificationsApi(this);
     this.policies = new PoliciesApi(this);
+    this.walletProfiles = new WalletProfilesApi(this);
     this.stations = new StationsApi(this);
     this.webhooks = new WebhooksApi();
     this.issuer = new IssuerApi(this);
@@ -1842,11 +1995,19 @@ function encodePathSegment(value: string): string {
 function assertCreateOfferIdentifier(
   options: CreateOpenId4VcIssuanceOfferOptions
 ): void {
-  const hasCredentialDefinitionId = !!options.credentialDefinitionId;
-  const hasVct = !!options.vct;
-  if (hasCredentialDefinitionId === hasVct) {
+  if ("vct" in options) {
     throw new AuthboundClientError(
-      "Exactly one of credentialDefinitionId or vct is required",
+      "createOffer no longer accepts vct. Use credentialDefinitionId.",
+      "VALIDATION_ERROR",
+      400
+    );
+  }
+  if (
+    typeof options.credentialDefinitionId !== "string" ||
+    !options.credentialDefinitionId.trim()
+  ) {
+    throw new AuthboundClientError(
+      "credentialDefinitionId is required",
       "VALIDATION_ERROR",
       400
     );
@@ -2112,6 +2273,9 @@ function parseResponseText(text: string): unknown {
   }
 }
 
+// The API's format for `detail`, a reason code. Anything else could be free text.
+const ERROR_DETAIL_PATTERN = /^[a-z][a-z0-9_]{0,63}$/;
+
 function apiErrorFromResponse(
   response: Response,
   body: unknown
@@ -2130,6 +2294,10 @@ function apiErrorFromResponse(
     {
       ...(typeof publicError?.param === "string"
         ? { param: redactSensitiveText(publicError.param) }
+        : {}),
+      ...(typeof publicError?.detail === "string" &&
+      ERROR_DETAIL_PATTERN.test(publicError.detail)
+        ? { detail: publicError.detail }
         : {}),
       ...(requestId ? { requestId } : {}),
     }
@@ -2420,15 +2588,28 @@ class OpenId4VcIssuanceApi {
   ): Promise<OpenId4VcIssuanceOffer> {
     assertCreateOfferIdentifier(options);
     const { idempotencyKey, ...body } = options;
+    if (typeof idempotencyKey !== "string" || !idempotencyKey.trim()) {
+      throw new AuthboundClientError(
+        "idempotencyKey is required",
+        "VALIDATION_ERROR",
+        400
+      );
+    }
+    if (
+      body.urlScheme !== undefined &&
+      body.urlScheme !== "openid-credential-offer://"
+    ) {
+      throw new AuthboundClientError(
+        "urlScheme must be openid-credential-offer://",
+        "VALIDATION_ERROR",
+        400
+      );
+    }
     const response = await this.client.request<unknown>(
       "POST",
       "/v1/openid4vc/issuance/offer",
       body,
-      {
-        headers: idempotencyKey
-          ? { "Idempotency-Key": idempotencyKey }
-          : undefined,
-      }
+      { headers: { "Idempotency-Key": idempotencyKey } }
     );
     return parseApiResponse(OpenId4VcIssuanceOfferSchema, response);
   }
@@ -2455,6 +2636,7 @@ class OpenId4VcIssuanceApi {
     return parseApiResponse(OpenId4VcIssuanceOfferSchema, response);
   }
 
+  /** Hosted gateway only. Customer-controlled deployments reject updates to existing offers. */
   async update(
     issuanceId: string,
     options: UpdateOpenId4VcIssuanceOptions
@@ -2516,6 +2698,9 @@ class PoliciesApi {
         ? { credential_definition_id: options.credentialDefinitionId }
         : {}),
       ...(options.vct ? { vct: options.vct } : {}),
+      profile: options.profile,
+      authorization_request_scheme: options.authorizationRequestScheme,
+      trust_source_id: options.trustSourceId,
     };
 
     const response = await this.client.request<unknown>(
@@ -2557,6 +2742,26 @@ class PoliciesApi {
       `/v1/policies/${encodePathSegment(policyId)}/archive`
     );
     return parseApiResponse(PolicySchema, response, mapPolicy);
+  }
+}
+
+class WalletProfilesApi {
+  constructor(private readonly client: AuthboundClient) {}
+
+  /**
+   * List the wallet profiles a policy can name in `profile`, and whether each
+   * works for the key's project and mode. Requires the `policies:read` scope.
+   */
+  async list(): Promise<WalletProfileList> {
+    const response = await this.client.request<unknown>(
+      "GET",
+      "/v1/wallet-profiles"
+    );
+    const parsed = parseApiResponse(WalletProfileListSchema, response);
+    return {
+      object: "list",
+      data: parsed.data.map(mapWalletProfile),
+    };
   }
 }
 

@@ -23,11 +23,12 @@ import type {
   AuthboundConfig,
   AuthboundVerificationContext,
   CreateVerificationResponse,
+  IssuanceWebhookEvent,
   VerificationStatusResponse,
   WebhookEvent,
   WebhookEventType,
 } from "./types";
-import { WebhookEventSchema } from "./types";
+import { parseWebhookEvent } from "./types";
 import { verifyWebhookSignatureDetailed } from "./webhooks";
 
 /**
@@ -439,6 +440,7 @@ export type ProcessWebhookHandlerKernelOptions = {
   onWebhook?: (event: WebhookEvent) => void | Promise<void>;
   onVerified?: (event: WebhookEvent) => void | Promise<void>;
   onFailed?: (event: WebhookEvent) => void | Promise<void>;
+  onIssuanceFailed?: (event: IssuanceWebhookEvent) => void | Promise<void>;
 };
 
 export async function processWebhookHandlerKernel({
@@ -450,6 +452,7 @@ export async function processWebhookHandlerKernel({
   onWebhook,
   onVerified,
   onFailed,
+  onIssuanceFailed,
 }: ProcessWebhookHandlerKernelOptions): Promise<
   HandlerKernelResponse<{ received: true } | HandlerKernelErrorBody>
 > {
@@ -517,8 +520,8 @@ export async function processWebhookHandlerKernel({
       }
     }
 
-    const parsed = WebhookEventSchema.safeParse(eventBody);
-    if (!parsed.success) {
+    const parsed = parseWebhookEvent(eventBody);
+    if (parsed.kind === "invalid") {
       logError(
         new Error(`Invalid webhook event: ${parsed.error.message}`),
         "Webhook",
@@ -527,20 +530,43 @@ export async function processWebhookHandlerKernel({
       return errorResponse("Invalid webhook event", 400, "INVALID_PAYLOAD");
     }
 
-    const event = parsed.data;
-    await onWebhook?.(event);
-    if (isVerifiedWebhook(event.type)) {
-      await onVerified?.(event);
+    // An event type added to the API after this SDK version is acknowledged,
+    // so the delivery does not fail, and reaches no callback, because every
+    // callback's event type describes only known events.
+    if (parsed.kind === "unknown") {
+      if (config.debug) {
+        console.log(
+          "[Authbound] Webhook acknowledged: this SDK version does not know its event type"
+        );
+      }
+      return {
+        status: 200,
+        body: { received: true },
+      };
     }
-    if (isFailedWebhook(event.type)) {
-      await onFailed?.(event);
+
+    const event = parsed.event;
+    // Verification callbacks keep their verification-only event type, so an
+    // issuance event goes to its own callback and never reaches them.
+    if (event.type === "issuance.failed") {
+      await onIssuanceFailed?.(event);
+    } else {
+      await onWebhook?.(event);
+      if (isVerifiedWebhook(event.type)) {
+        await onVerified?.(event);
+      }
+      if (isFailedWebhook(event.type)) {
+        await onFailed?.(event);
+      }
     }
 
     if (config.debug) {
       console.log("[Authbound] Webhook processed:", {
         eventId: event.id,
         eventType: event.type,
-        verificationId: event.data.object.id,
+        ...(event.type === "issuance.failed"
+          ? { issuanceId: event.data.object.id }
+          : { verificationId: event.data.object.id }),
         status: event.data.object.status,
       });
     }

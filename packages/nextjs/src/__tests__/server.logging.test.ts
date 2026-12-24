@@ -1686,6 +1686,168 @@ describe("Next.js server debug logging", () => {
     expect(onEvent).not.toHaveBeenCalled();
     expect(onVerified).not.toHaveBeenCalled();
   });
+
+  it("acknowledges issuance.failed events and passes them only to onIssuanceFailed", async () => {
+    const event = {
+      id: "evt_1234567890abcdef",
+      object: "event",
+      api_version: AUTHBOUND_API_VERSION,
+      contract_revision: AUTHBOUND_CONTRACT_REVISION,
+      type: "issuance.failed",
+      created: 1_741_510_400,
+      livemode: false,
+      data: {
+        object: {
+          id: "iss_1234567890abcdef",
+          object: "openid4vc_issuance",
+          status: "failed",
+          credentialDefinitionId: "event_ticket",
+          failureCode: "user_mismatch",
+          livemode: false,
+        },
+      },
+    };
+    const eventPayload = JSON.stringify(event);
+
+    const { generateWebhookSignature } = await import("../server");
+    const { signature } = generateWebhookSignature({
+      payload: eventPayload,
+      secret: "whsec_test_secret",
+    });
+
+    const consoleLog = vi.spyOn(console, "log").mockImplementation(() => {});
+    const onEvent = vi.fn();
+    const onFailed = vi.fn();
+    const onIssuanceFailed = vi.fn();
+    const handler = createWebhookRoute({
+      webhookSecret: "whsec_test_secret",
+      debug: true,
+      onEvent,
+      onFailed,
+      onIssuanceFailed,
+    });
+
+    const response = await handler(
+      new Request("https://playground.authbound.io/api/authbound/webhook", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-authbound-signature": signature,
+        },
+        body: eventPayload,
+      }) as never
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ received: true });
+    expect(onIssuanceFailed).toHaveBeenCalledWith(event);
+    expect(onEvent).not.toHaveBeenCalled();
+    expect(onFailed).not.toHaveBeenCalled();
+    expect(consoleLog).toHaveBeenCalledWith("[Authbound] Webhook event:", {
+      eventId: "evt_...cdef",
+      type: "issuance.failed",
+      created: 1_741_510_400,
+      issuanceId: "iss_...cdef",
+      failureCode: "user_mismatch",
+    });
+  });
+
+  it("acknowledges well-formed webhooks of unknown types without calling a handler or logging the event", async () => {
+    const webhookSecret = "whsec_test_secret";
+    const unknownTypeEvent = {
+      id: "evt_1234567890abcdef",
+      object: "event",
+      api_version: AUTHBOUND_API_VERSION,
+      contract_revision: AUTHBOUND_CONTRACT_REVISION,
+      created: Math.floor(Date.now() / 1000),
+      livemode: false,
+      type: "example.created",
+      data: { object: { id: "exm_1234567890abcdef", object: "example" } },
+    };
+    const cases = [
+      {
+        name: "well-formed, signed",
+        body: unknownTypeEvent,
+        secret: webhookSecret,
+        status: 200,
+      },
+      {
+        name: "signed with another secret",
+        body: unknownTypeEvent,
+        secret: "whsec_other_secret",
+        status: 401,
+      },
+      {
+        name: "malformed envelope",
+        body: { ...unknownTypeEvent, data: {} },
+        secret: webhookSecret,
+        status: 400,
+      },
+      {
+        name: "fractional created",
+        body: { ...unknownTypeEvent, created: unknownTypeEvent.created + 0.5 },
+        secret: webhookSecret,
+        status: 400,
+      },
+      {
+        name: "known type with a payload that does not match it",
+        body: { ...unknownTypeEvent, type: "verification.completed" },
+        secret: webhookSecret,
+        status: 400,
+      },
+    ];
+    const { generateWebhookSignature } = await import("../server");
+    const consoleLog = vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const onEvent = vi.fn();
+    const onVerified = vi.fn();
+    const onFailed = vi.fn();
+    const onIssuanceFailed = vi.fn();
+    const handler = createWebhookRoute({
+      webhookSecret,
+      debug: true,
+      onEvent,
+      onVerified,
+      onFailed,
+      onIssuanceFailed,
+    });
+
+    for (const testCase of cases) {
+      const payload = JSON.stringify(testCase.body);
+      const { signature } = generateWebhookSignature({
+        payload,
+        secret: testCase.secret,
+      });
+
+      const response = await handler(
+        new Request("https://playground.authbound.io/api/authbound/webhook", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-authbound-signature": signature,
+          },
+          body: payload,
+        }) as never
+      );
+
+      expect(response.status, testCase.name).toBe(testCase.status);
+      if (testCase.status === 200) {
+        expect(await response.json()).toEqual({ received: true });
+      } else if (testCase.status === 400) {
+        expect(await response.json()).toEqual({
+          error: "Invalid webhook event",
+          code: "INVALID_PAYLOAD",
+        });
+      }
+    }
+
+    for (const callback of [onEvent, onVerified, onFailed, onIssuanceFailed]) {
+      expect(callback).not.toHaveBeenCalled();
+    }
+    const logged = JSON.stringify(consoleLog.mock.calls);
+    expect(logged).not.toContain("example.created");
+    expect(logged).not.toContain("1234567890abcdef");
+  });
 });
 
 describe("Next.js server API host", () => {

@@ -88,7 +88,7 @@ const offer = await authbound.openId4Vc.issuance.createOffer({
     },
   },
   issuanceMode: "InTime",
-  txCode: "1234",
+  txCode: "123456",
   idempotencyKey: crypto.randomUUID(),
 });
 
@@ -150,32 +150,17 @@ const offer = await authbound.openId4Vc.issuance.createOffer({
   credentialDefinitionId: definition.credentialDefinitionId,
   claims,
   issuanceMode: "InTime",
-  metadata: {
-    userRef: "user_123",
-    recordRef: "pension_record_456",
-  },
   idempotencyKey: `pension_record_456:${definition.credentialDefinitionId}`,
 });
 
 return offer.offerUri;
 ```
 
-`metadata` is authenticated management metadata, not wallet-discoverable issuer or credential metadata. Keep secrets and personal data in issuance `claims` or private application storage, not in definition titles, aliases, labels, rendering, or metadata. `rendering` supports only six-digit colors and Authbound-owned presets, not arbitrary SVG, HTML, CSS, or customer templates.
+Offer `metadata` is accepted by the hosted gateway only. Customer-controlled deployments reject it. `metadata` is authenticated management metadata, not wallet-discoverable issuer or credential metadata. Keep secrets and personal data in issuance `claims` or private application storage, not in definition titles, aliases, labels, rendering, or metadata. `rendering` supports only six-digit colors and Authbound-owned presets, not arbitrary SVG, HTML, CSS, or customer templates.
 
 `authbound.issuer.credentialDefinitions.create()` creates and returns a published definition. Use `authbound.issuer.credentialDefinitions.createDraft()` followed by `authbound.issuer.credentialDefinitions.publish()` only when you intentionally stage a definition.
 
-You can also create an offer by `vct` when you want the issuer to resolve the configured definition:
-
-```ts
-await authbound.openId4Vc.issuance.createOffer({
-  vct: "urn:vc:authbound:pension:1.0",
-  claims: {
-    Pension: {
-      startDate: "2025-01-01",
-    },
-  },
-});
-```
+Use the published definition’s `credentialDefinitionId` to create an offer.
 
 ## Manage Credential Definitions
 
@@ -211,26 +196,6 @@ Published definitions are immutable. To change one, create a new credential-defi
 await authbound.issuer.credentialDefinitions.archive(
   published.credentialDefinitionId
 );
-```
-
-## Deferred Issuance
-
-For deferred flows, create the offer first and patch claims before the wallet token is issued.
-
-```ts
-const offer = await authbound.openId4Vc.issuance.createOffer({
-  credentialDefinitionId: "pension_credential_v1",
-  claims: {},
-  issuanceMode: "Deferred",
-});
-
-await authbound.openId4Vc.issuance.update(offer.id, {
-  claims: {
-    Pension: {
-      startDate: "2025-02-01",
-    },
-  },
-});
 ```
 
 ## Manage Issuance Offers

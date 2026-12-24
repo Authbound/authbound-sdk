@@ -190,7 +190,7 @@ export const EudiVerificationOptionsSchema = z
       .array(EudiVerifierAttestationSchema)
       .min(1)
       .optional(),
-    profile: z.enum(["openid4vp", "haip"]).optional(),
+    profile: z.enum(["openid4vp", "haip", "diip", "it_wallet"]).optional(),
   })
   .strict()
   .superRefine((options, context) => {

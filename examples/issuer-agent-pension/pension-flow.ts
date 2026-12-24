@@ -195,6 +195,7 @@ export async function createPensionCredentialOffer(
 
   // InTime issuance supplies the credential data when the wallet offer is made.
   return authboundClient.openId4Vc.issuance.createOffer({
+    idempotencyKey: crypto.randomUUID(),
     credentialDefinitionId: definition.credentialDefinitionId,
     claims: pensionCredentialClaims(options.credential),
     issuanceMode: "InTime",

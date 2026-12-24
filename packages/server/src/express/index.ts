@@ -57,12 +57,15 @@ export {
 } from "../core/jwt";
 // Re-export core types for convenience
 export type {
+  AnyWebhookEvent,
   AssuranceLevel,
   AuthboundClaims,
   AuthboundConfig,
   AuthboundVerificationContext,
   CookieOptions,
   CreateVerificationResponse,
+  IssuanceFailedEventObject,
+  IssuanceWebhookEvent,
   LastError,
   MiddlewareResult,
   ProtectedRouteConfig,

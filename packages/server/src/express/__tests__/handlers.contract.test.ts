@@ -519,6 +519,83 @@ describe("Express Authbound router contract", () => {
     }
   });
 
+  it("acknowledges signed issuance.failed webhooks and passes them to onIssuanceFailed", async () => {
+    const onWebhook = vi.fn();
+    const onIssuanceFailed = vi.fn();
+    const app = express();
+    app.use(
+      express.json({
+        verify: (req: Request & { rawBody?: Buffer }, _res, buf) => {
+          req.rawBody = Buffer.from(buf);
+        },
+      })
+    );
+    app.use(
+      "/api/authbound",
+      createAuthboundRouter(config, { onWebhook, onIssuanceFailed })
+    );
+
+    const event = {
+      id: "evt_123",
+      object: "event",
+      api_version: AUTHBOUND_API_VERSION,
+      contract_revision: AUTHBOUND_CONTRACT_REVISION,
+      created: Math.floor(Date.now() / 1000),
+      livemode: false,
+      type: "issuance.failed",
+      data: {
+        object: {
+          id: "iss_test123",
+          object: "openid4vc_issuance",
+          status: "failed",
+          credentialDefinitionId: "event_ticket",
+          failureCode: null,
+          livemode: false,
+        },
+      },
+    };
+    const payload = JSON.stringify(event);
+    const { signature } = generateWebhookSignature({
+      payload,
+      secret: config.webhookSecret ?? "",
+    });
+
+    const server = await listen(app);
+    const address = server.address();
+    if (!(address && typeof address === "object")) {
+      throw new Error("Expected Express to listen on an ephemeral port");
+    }
+
+    try {
+      const response = await fetch(
+        `http://127.0.0.1:${address.port}/api/authbound/callback`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-authbound-signature": signature,
+          },
+          body: payload,
+        }
+      );
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ received: true });
+      expect(onIssuanceFailed).toHaveBeenCalledWith(event);
+      expect(onWebhook).not.toHaveBeenCalled();
+    } finally {
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => {
+          if (error) {
+            reject(error);
+            return;
+          }
+          resolve();
+        });
+      });
+    }
+  });
+
   it("accepts parsed JSON webhooks when signature verification is explicitly skipped", async () => {
     const onWebhook = vi.fn();
     const app = express();
@@ -572,6 +649,125 @@ describe("Express Authbound router contract", () => {
       expect(response.body).toEqual({ received: true });
       expect(onWebhook).toHaveBeenCalledTimes(1);
       expect(onWebhook).toHaveBeenCalledWith(payload);
+    } finally {
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => {
+          if (error) {
+            reject(error);
+            return;
+          }
+          resolve();
+        });
+      });
+    }
+  });
+
+  it("acknowledges well-formed webhooks of unknown types without calling a callback", async () => {
+    const webhookSecret = config.webhookSecret ?? "";
+    const unknownTypeEvent = {
+      id: "evt_123",
+      object: "event",
+      api_version: AUTHBOUND_API_VERSION,
+      contract_revision: AUTHBOUND_CONTRACT_REVISION,
+      created: Math.floor(Date.now() / 1000),
+      livemode: false,
+      type: "example.created",
+      data: { object: { id: "exm_123", object: "example" } },
+    };
+    const cases = [
+      {
+        name: "well-formed, signed",
+        body: unknownTypeEvent,
+        secret: webhookSecret,
+        status: 200,
+      },
+      {
+        name: "signed with another secret",
+        body: unknownTypeEvent,
+        secret: "whsec_other_secret",
+        status: 401,
+      },
+      {
+        name: "malformed envelope",
+        body: { ...unknownTypeEvent, data: {} },
+        secret: webhookSecret,
+        status: 400,
+      },
+      {
+        name: "fractional created",
+        body: { ...unknownTypeEvent, created: unknownTypeEvent.created + 0.5 },
+        secret: webhookSecret,
+        status: 400,
+      },
+      {
+        name: "known type with a payload that does not match it",
+        body: { ...unknownTypeEvent, type: "verification.completed" },
+        secret: webhookSecret,
+        status: 400,
+      },
+    ];
+
+    const onWebhook = vi.fn();
+    const onVerified = vi.fn();
+    const onFailed = vi.fn();
+    const onIssuanceFailed = vi.fn();
+    const app = express();
+    app.use(
+      express.json({
+        verify: (req: Request & { rawBody?: Buffer }, _res, buf) => {
+          req.rawBody = Buffer.from(buf);
+        },
+      })
+    );
+    app.use(
+      "/api/authbound",
+      createAuthboundRouter(config, {
+        onWebhook,
+        onVerified,
+        onFailed,
+        onIssuanceFailed,
+      })
+    );
+
+    const server = await listen(app);
+    const address = server.address();
+    if (!(address && typeof address === "object")) {
+      throw new Error("Expected Express to listen on an ephemeral port");
+    }
+
+    try {
+      for (const testCase of cases) {
+        const payload = JSON.stringify(testCase.body);
+        const { signature } = generateWebhookSignature({
+          payload,
+          secret: testCase.secret,
+        });
+
+        const response = await fetch(
+          `http://127.0.0.1:${address.port}/api/authbound/callback`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-authbound-signature": signature,
+            },
+            body: payload,
+          }
+        );
+
+        expect(response.status, testCase.name).toBe(testCase.status);
+        if (testCase.status === 200) {
+          expect(await response.json()).toEqual({ received: true });
+        }
+      }
+      for (const callback of [
+        onWebhook,
+        onVerified,
+        onFailed,
+        onIssuanceFailed,
+      ]) {
+        expect(callback).not.toHaveBeenCalled();
+      }
     } finally {
       await new Promise<void>((resolve, reject) => {
         server.close((error) => {
