@@ -27,13 +27,15 @@ Upgrade all six packages together. SDK 0.6.0 keeps contract revision
 `v1.2026-10-24.1`, so the API needs no change and 0.5.0 clients keep working.
 Integrations change their code before they upgrade:
 
-- Set `apiUrl` or `AUTHBOUND_API_URL`, and `gatewayUrl` in the browser packages.
-  There is no default host any more.
+- Set the API host; there is no default any more. Pass `apiUrl` to
+  `AuthboundClient` and the standalone server functions. The framework handlers
+  also read `AUTHBOUND_API_URL`. The browser packages need `gatewayUrl`.
 - Pass `idempotencyKey` and `credentialDefinitionId` to `createOffer`, and
   remove `vct`, `Deferred` and `haip://`.
 - Pass `verificationId` to `verifyResultToken`, and read `reason` on
   `ResultTokenVerificationError`.
-- Replace the removed `PolicyPresets` with their `_EUDI` versions.
+- Replace the removed `PolicyPresets` with their `_EUDI` versions, and their
+  slugs with the `_eudi` ones.
 
 Before tagging, install the packed 0.6.0 packages in an app and record a run
 against a deployment that serves this contract: a verification from creation to
@@ -133,7 +135,8 @@ Use short conventional prefixes so release notes stay scannable:
    ```
 
 9. Wait for the `SDK Release Check` workflow to pass on the tag.
-10. From the mono repo root, run:
+10. In the mono repo, check out the tagged commit in `packages/public-sdk`. Then,
+    from the mono repo root, run:
 
    ```bash
    pnpm sdk:publish -- --dry-run
