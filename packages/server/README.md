@@ -33,11 +33,12 @@ Requires Node.js 18 or newer. Framework adapters use optional peer dependencies,
 
 `jose` is installed with the package and does not need to be added separately.
 
-Every API call needs the Authbound API host your key belongs to, as `apiUrl`
-or the `AUTHBOUND_API_URL` environment variable. A key works only on the host
-that issued it, so there is no default host: the client throws
-`MISSING_API_URL` without one, and `INVALID_API_URL` for a value such as
-`sandbox.example.com` that is not an absolute http(s) URL.
+Every API call needs the Authbound API host your key belongs to. Pass it as
+`apiUrl` to `AuthboundClient`, `createVerification` and `getVerificationStatus`;
+the framework handlers also read the `AUTHBOUND_API_URL` environment variable. A
+key works only on the host that issued it, so there is no default host: the
+client throws `MISSING_API_URL` without one, and `INVALID_API_URL` for a value
+such as `sandbox.example.com` that is not an absolute http(s) URL.
 
 ### Errors
 
