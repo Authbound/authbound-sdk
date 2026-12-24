@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthboundError } from "../../types/errors";
 import { VerificationProviderOptionsSchema } from "../../types/verification";
 import { createClient, runBrowserSessionMutation } from "../factory";
@@ -329,6 +329,95 @@ describe("createClient", () => {
     );
 
     cleanup();
+  });
+
+  describe("status stream failures", () => {
+    const streamUrl =
+      "https://gateway.authbound.test/v1/verifications/vrf_test123/events/sse";
+    const statusUrl =
+      "https://gateway.authbound.test/v1/verifications/vrf_test123/status";
+
+    function stubStatusTransports(openStream: () => unknown) {
+      const fetchMock = vi.fn(async (url: string) =>
+        url === streamUrl
+          ? openStream()
+          : { ok: true, json: async () => ({ status: "awaiting_user" }) }
+      );
+      vi.stubGlobal("fetch", fetchMock);
+      return (url: string) =>
+        fetchMock.mock.calls.filter(([called]) => called === url).length;
+    }
+
+    function subscribe(options: {
+      onError?: (error: AuthboundError) => void;
+      fallbackToPolling?: boolean;
+    }) {
+      return createClient({
+        publishableKey: "pk_test_public123" as never,
+        gatewayUrl: "https://gateway.authbound.test",
+      }).subscribeToStatus(
+        "vrf_test123" as never,
+        "client_token_123" as never,
+        () => {},
+        options
+      );
+    }
+
+    const refuseStream = () => ({
+      ok: false,
+      status: 500,
+      headers: new Headers(),
+      json: async () => ({ object: "error" }),
+    });
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("start polling after two refused connections", async () => {
+      const calls = stubStatusTransports(refuseStream);
+      const cleanup = subscribe({});
+
+      await vi.advanceTimersByTimeAsync(2000);
+
+      expect(calls(streamUrl)).toBe(2);
+      expect(calls(statusUrl)).toBeGreaterThan(0);
+
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(calls(streamUrl)).toBe(2);
+      cleanup();
+    });
+
+    it("keep five reconnects when polling is disabled", async () => {
+      const calls = stubStatusTransports(refuseStream);
+      const onError = vi.fn();
+      const cleanup = subscribe({ fallbackToPolling: false, onError });
+
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(calls(streamUrl)).toBe(6);
+      expect(calls(statusUrl)).toBe(0);
+      expect(onError).toHaveBeenCalledTimes(1);
+      cleanup();
+    });
+
+    it("do not include a healthy open stream, which never polls", async () => {
+      const calls = stubStatusTransports(() => ({
+        ok: true,
+        body: new ReadableStream(),
+      }));
+      const cleanup = subscribe({});
+
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(calls(streamUrl)).toBe(1);
+      expect(calls(statusUrl)).toBe(0);
+      cleanup();
+    });
   });
 
   it.each([

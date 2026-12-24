@@ -156,6 +156,64 @@ describe("createPollingSubscription - Timeout Enforcement", () => {
     });
   });
 
+  describe("Polling Interval", () => {
+    const healthy = () =>
+      Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve({ status: "awaiting_user" }),
+      });
+    const failed = (status: number) => () =>
+      Promise.resolve({
+        ok: false,
+        status,
+        headers: new Headers(),
+        json: () => Promise.resolve({ object: "error" }),
+      });
+
+    /** Answers polls in order, then healthy, and returns the waits in seconds. */
+    async function pollWaits(
+      answers: (() => Promise<unknown>)[],
+      seconds: number
+    ): Promise<number[]> {
+      const times: number[] = [];
+      fetchMock.mockImplementation(() => {
+        times.push(Date.now());
+        return (answers[times.length - 1] ?? healthy)();
+      });
+      cleanup = createPollingSubscription(
+        TEST_CONFIG,
+        TEST_VERIFICATION_ID,
+        TEST_CLIENT_TOKEN,
+        (event) => events.push(event)
+      );
+      await vi.advanceTimersByTimeAsync(seconds * 1000);
+      return times.slice(1).map((time, index) => (time - times[index]) / 1000);
+    }
+
+    it("stays at 2s while polls succeed", async () => {
+      expect(await pollWaits([], 11)).toEqual([1, 2, 2, 2, 2, 2]);
+    });
+
+    it.each([
+      ["rate-limited", failed(429)],
+      ["server-error", failed(503)],
+      ["network-error", () => Promise.reject(new TypeError("fetch failed"))],
+    ])("backs off to 30s on %s polls and returns to 2s after a success", async (_label, answer) => {
+      const waits = await pollWaits(new Array(7).fill(answer), 97);
+
+      expect(waits).toEqual([1, 2, 4, 8, 16, 30, 30, 2, 2, 2]);
+    });
+
+    it("backs off again when polls fail after a success", async () => {
+      const waits = await pollWaits(
+        [healthy, healthy, failed(429), failed(429), failed(429)],
+        19
+      );
+
+      expect(waits).toEqual([1, 2, 2, 4, 8, 2]);
+    });
+  });
+
   describe("AbortController Integration", () => {
     it("emits timeout event when request is aborted", async () => {
       // Mock fetch to hang until aborted

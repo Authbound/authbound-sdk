@@ -137,6 +137,12 @@ All customer-visible changes to the Authbound public SDK are recorded here.
 - `AuthboundClientError` has `detail`, the API's reason code that narrows an
   error on `param`, such as `profile_not_enabled` or `profile_unavailable`.
 - The EUDI provider options accept the profiles `diip` and `it_wallet`.
+- When the browser SDK falls back from the event stream to polling, it polls
+  every 2 seconds while the API answers. The wait used to grow to 30 seconds,
+  so a finished verification could show up that late. Failed polls, including
+  `429`, still back off up to 30 seconds. `subscribeToStatus` starts polling
+  after one failed stream reconnect instead of five; with
+  `fallbackToPolling: false` the stream still reconnects five times.
 - On customer-controlled deployments, `credentialValiditySeconds` applies only
   to fixed-lifetime definitions. The minimum is 60 seconds and the maximum is
   the definition’s lifetime. The legacy hosted gateway rejects this option.
