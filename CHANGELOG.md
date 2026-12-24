@@ -122,6 +122,21 @@ All customer-visible changes to the Authbound public SDK are recorded here.
   issued. The SDK dropped both. Customer-controlled deployments return them;
   they are `undefined` on the legacy hosted gateway. A code this SDK does not
   list is accepted as a string.
+- `policies.create()` accepts `profile` (`haip`, `diip` or `it_wallet`),
+  `authorizationRequestScheme` and `trustSourceId` on customer-controlled
+  deployments. The legacy hosted gateway ignores all three. The SDK used to
+  drop a `profile` passed from JavaScript, so the policy became `haip`.
+  Policies return `profile`, which can also be `avp` (EU age verification),
+  and `authorizationRequestScheme`; both are `undefined` on the legacy hosted
+  gateway.
+- Add `client.walletProfiles.list()`, which returns each wallet profile with
+  its `status` for the key's project and mode (`available`,
+  `not_on_installation` or `not_enabled_for_project`), credential formats and
+  URI schemes. Customer-controlled deployments only. Export `WalletProfile`
+  and `WalletProfileList`.
+- `AuthboundClientError` has `detail`, the API's reason code that narrows an
+  error on `param`, such as `profile_not_enabled` or `profile_unavailable`.
+- The EUDI provider options accept the profiles `diip` and `it_wallet`.
 - On customer-controlled deployments, `credentialValiditySeconds` applies only
   to fixed-lifetime definitions. The minimum is 60 seconds and the maximum is
   the definition’s lifetime. The legacy hosted gateway rejects this option.

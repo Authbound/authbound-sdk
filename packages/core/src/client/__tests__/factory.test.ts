@@ -109,6 +109,17 @@ describe("createClient", () => {
     ).toBe(false);
   });
 
+  it.each([
+    "openid4vp",
+    "haip",
+    "diip",
+    "it_wallet",
+  ])("accepts the EUDI provider option profile %s", (profile) => {
+    expect(
+      VerificationProviderOptionsSchema.safeParse({ eudi: { profile } }).success
+    ).toBe(true);
+  });
+
   it("sends the publishable key when polling verification status", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(

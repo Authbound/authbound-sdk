@@ -90,6 +90,11 @@ const policySdkContract = [
     path: "/v1/policies/{id}/archive",
     operationId: "archivePolicy",
   },
+  {
+    method: "get",
+    path: "/v1/wallet-profiles",
+    operationId: "listWalletProfiles",
+  },
 ] as const;
 
 const rootOpenApiPath = resolve(
@@ -197,6 +202,26 @@ describeWithRootOpenApi("public issuer SDK/OpenAPI contract", () => {
         oneOf: [{ type: "string" }, { type: "object", required: ["claim"] }],
       },
     });
+    expect(createPolicyProperties?.profile).toMatchObject({
+      enum: ["haip", "diip", "it_wallet"],
+    });
+    expect(createPolicyProperties?.authorization_request_scheme).toMatchObject({
+      enum: ["openid4vp", "haip-vp", "mdoc-openid4vp"],
+    });
+    expect(createPolicyProperties?.trust_source_id).toMatchObject({
+      type: "string",
+    });
+    expect(policyProperties?.profile).toMatchObject({ type: "string" });
+    expect(policyProperties?.authorization_request_scheme).toMatchObject({
+      type: "string",
+    });
+    expect(getSchema(openApi, "WalletProfile").required).toEqual([
+      "object",
+      "id",
+      "status",
+      "formats",
+      "authorization_request_schemes",
+    ]);
     expect(policy.required).toContain("verification_config_id");
     expect(policyProperties?.object).toMatchObject({
       enum: ["policy"],

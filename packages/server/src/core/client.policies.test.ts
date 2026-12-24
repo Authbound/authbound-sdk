@@ -121,6 +121,181 @@ describe("AuthboundClient policies API", () => {
     ]);
   });
 
+  it("creates a policy with a wallet profile, URI scheme and trust source", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse(
+        {
+          ...policyResponse,
+          profile: "it_wallet",
+          authorization_request_scheme: "haip-vp",
+        },
+        201
+      )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const policy = await createClient().policies.create({
+      name: "Italian driving licence",
+      requestedClaims: ["driving_privileges"],
+      attestationType: "mdl",
+      ecosystem: "it_wallet",
+      format: "dc+sd-jwt",
+      profile: "it_wallet",
+      authorizationRequestScheme: "haip-vp",
+      trustSourceId: "prj_1_trust_1",
+    });
+
+    const [, request] = fetchMock.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(JSON.parse(request.body as string)).toEqual({
+      name: "Italian driving licence",
+      requested_claims: ["driving_privileges"],
+      attestation_type: "mdl",
+      ecosystem: "it_wallet",
+      format: "dc+sd-jwt",
+      profile: "it_wallet",
+      authorization_request_scheme: "haip-vp",
+      trust_source_id: "prj_1_trust_1",
+    });
+    expect(policy).toMatchObject({
+      profile: "it_wallet",
+      authorizationRequestScheme: "haip-vp",
+    });
+  });
+
+  it("keeps the profile when reading policies, with or without one", async () => {
+    const avpPolicy = {
+      ...policyResponse,
+      profile: "avp",
+      authorization_request_scheme: "av",
+    };
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse({
+          object: "list",
+          data: [
+            avpPolicy,
+            { ...policyResponse, profile: "profile_added_later" },
+            policyResponse,
+          ],
+        })
+      )
+      .mockResolvedValueOnce(jsonResponse(avpPolicy));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { policies } = createClient();
+    const list = await policies.list();
+
+    expect(list.data.map((policy) => policy.profile)).toEqual([
+      "avp",
+      "profile_added_later",
+      undefined,
+    ]);
+    expect(await policies.get("pol_age")).toMatchObject({
+      profile: "avp",
+      authorizationRequestScheme: "av",
+    });
+  });
+
+  it("reports why the API refused a profile", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse(
+          {
+            object: "error",
+            code: "validation_error",
+            message: "The profile is not enabled for this project",
+            param: "profile",
+            detail: "profile_not_enabled",
+          },
+          400
+        )
+      )
+    );
+
+    await expect(
+      createClient().policies.create({
+        name: "Italian identity",
+        requestedClaims: ["tax_id_code"],
+        vct: "urn:it-wallet:eid:1",
+        profile: "it_wallet",
+      })
+    ).rejects.toMatchObject({
+      code: "validation_error",
+      statusCode: 400,
+      param: "profile",
+      detail: "profile_not_enabled",
+    });
+  });
+
+  it("ignores an error detail that is not a reason code", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse(
+          {
+            object: "error",
+            code: "validation_error",
+            message: "Invalid request",
+            detail: "Free text about client_token=secret",
+          },
+          400
+        )
+      )
+    );
+
+    const error = await createClient()
+      .policies.list()
+      .catch((caught: unknown) => caught);
+
+    expect(error).toMatchObject({ code: "validation_error" });
+    expect(error).not.toHaveProperty("detail", expect.anything());
+  });
+
+  it("lists wallet profiles with their status", async () => {
+    const statuses = [
+      "available",
+      "not_on_installation",
+      "not_enabled_for_project",
+    ];
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({
+        object: "list",
+        data: ["haip", "diip", "it_wallet"].map((id, index) => ({
+          object: "wallet_profile",
+          id,
+          status: statuses[index],
+          formats: ["dc+sd-jwt"],
+          authorization_request_schemes: ["openid4vp"],
+        })),
+      })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const profiles = await createClient().walletProfiles.list();
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      `${apiUrl}/v1/wallet-profiles`,
+      expect.objectContaining({ method: "GET" })
+    );
+    expect(profiles.data.map(({ id, status }) => [id, status])).toEqual([
+      ["haip", "available"],
+      ["diip", "not_on_installation"],
+      ["it_wallet", "not_enabled_for_project"],
+    ]);
+    expect(profiles.data[0]).toEqual({
+      object: "wallet_profile",
+      id: "haip",
+      status: "available",
+      formats: ["dc+sd-jwt"],
+      authorizationRequestSchemes: ["openid4vp"],
+    });
+  });
+
   it("requires exactly one policy target before sending create requests", async () => {
     const fetchMock = vi.fn(async () => jsonResponse(policyResponse));
     vi.stubGlobal("fetch", fetchMock);

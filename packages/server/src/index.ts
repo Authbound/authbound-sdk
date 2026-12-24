@@ -201,6 +201,8 @@ export {
   type VerificationList,
   type VerificationStatus as ApiVerificationStatus,
   type VerifySignatureOptions,
+  type WalletProfile,
+  type WalletProfileList,
 } from "./core/client";
 export {
   createHandlerClient,
