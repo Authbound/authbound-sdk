@@ -7,8 +7,8 @@ All customer-visible changes to the Authbound public SDK are recorded here.
 ### Changes
 
 - Send API contract revision `v1.2026-11-28.1`. In `@authbound/server`, the
-  verifications returned by `verifications.create`, `get`, `list` and `cancel`
-  can now carry `failureReason` (`failure_reason` in the API), which says which
+  verifications returned by `verifications.create`, `get` and `list` can now
+  carry `failureReason` (`failure_reason` in the API), which says which
   check failed (`status: "failed"`) or why the verification expired
   (`request_not_fetched`, `wallet_no_response`). It is a closed list, exported
   from `@authbound/core` as `VerificationFailureReason` and
