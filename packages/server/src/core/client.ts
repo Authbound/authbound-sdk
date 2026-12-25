@@ -41,6 +41,7 @@ import {
   StationVerificationListSchema,
   StationVerificationSchema,
   TERMINAL_VERIFICATION_PROGRESS_STATUSES,
+  type VerificationFailureReason,
   PublicVerificationListSchema as VerificationListSchema,
   type VerificationProgressStatus,
   VerificationProgressStatusSchema,
@@ -939,6 +940,12 @@ export interface Verification {
   expiresAt?: string;
   terminalAt?: string;
   failureCode?: string;
+  /**
+   * Which check failed, or why the verification expired. Absent when the API
+   * knows no specific reason. `getStatus`, `getResult` and webhooks never carry
+   * it.
+   */
+  failureReason?: VerificationFailureReason;
   clientToken?: string;
   clientAction?: VerificationClientAction;
   /**
@@ -1541,6 +1548,7 @@ function mapVerification(
     expiresAt: raw.expires_at ?? undefined,
     terminalAt: raw.terminal_at ?? undefined,
     failureCode: raw.failure_code ?? undefined,
+    failureReason: raw.failure_reason ?? undefined,
     clientAction: mapClientAction(raw.client_action),
     verificationUrl: raw.verification_url ?? undefined,
     customerUserRef: raw.customer_user_ref ?? undefined,
