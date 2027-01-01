@@ -30,6 +30,10 @@ Without one the server routes answer `500` with `data.code: "MISSING_API_URL"`
 (`INVALID_API_URL` for a value that is not an absolute http(s) URL), and `502`
 with `data.code: "NETWORK_ERROR"` when the host cannot be reached.
 
+The build reads the publishable key from `NUXT_PUBLIC_AUTHBOUND_PK`. To set the
+key when the server starts, for example in a Docker image, use
+`NUXT_PUBLIC_AUTHBOUND_PUBLISHABLE_KEY`.
+
 By default the module's server middleware protects every page and server route
 of your app: a request without a verified session is redirected to `verifyPath`
 (default `/verify`) with a `returnTo` query parameter. Your app provides that

@@ -46,6 +46,19 @@ describe("Authbound Nuxt plugin", () => {
     expect(error).not.toHaveBeenCalled();
   });
 
+  it("names the variable that sets the publishable key at start", () => {
+    runtimeConfig.current = {
+      public: { authbound: { apiUrl: "https://api.authbound.test" } },
+    };
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    setup({ vueApp: {} });
+
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining("NUXT_PUBLIC_AUTHBOUND_PUBLISHABLE_KEY")
+    );
+  });
+
   it("reports a malformed publishable key", () => {
     runtimeConfig.current = {
       public: {
