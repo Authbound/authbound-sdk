@@ -18,7 +18,7 @@ export default defineEventHandler(async (event) => {
     signature: getHeader(event, "x-authbound-signature") ?? null,
     config: {
       webhookSecret:
-        config.authbound?.webhookSecret ?? process.env.AUTHBOUND_WEBHOOK_SECRET,
+        config.authbound?.webhookSecret || process.env.AUTHBOUND_WEBHOOK_SECRET,
       webhookTolerance: config.authbound?.webhookTolerance,
       unsafeSkipWebhookSignatureVerification:
         config.authbound?.unsafeSkipWebhookSignatureVerification ?? false,

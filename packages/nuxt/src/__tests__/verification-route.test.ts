@@ -199,6 +199,28 @@ describe("Nuxt verification route", () => {
     );
   });
 
+  it("falls back to the environment when the secrets in the runtime config are empty", async () => {
+    runtimeConfig.current.authbound = {
+      ...runtimeConfig.current.authbound,
+      apiKey: "",
+      sessionSecret: "",
+    };
+    vi.stubEnv("AUTHBOUND_SECRET_KEY", `sk_test_${"e".repeat(32)}`);
+    vi.stubEnv("AUTHBOUND_SESSION_SECRET", "env-session-secret");
+
+    const event = createEvent({}, {});
+
+    await expect(verificationHandler(event as never)).resolves.toMatchObject({
+      verificationId: "vrf_test123",
+    });
+    expect(authboundServer.AuthboundClient).toHaveBeenCalledWith(
+      expect.objectContaining({ apiKey: `sk_test_${"e".repeat(32)}` })
+    );
+    expect(authboundServer.createToken).toHaveBeenCalledWith(
+      expect.objectContaining({ secret: "env-session-secret" })
+    );
+  });
+
   it("fails with MISSING_API_URL when no API URL is configured", async () => {
     vi.stubEnv("AUTHBOUND_API_URL", "");
 
