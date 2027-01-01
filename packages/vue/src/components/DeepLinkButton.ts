@@ -9,7 +9,6 @@ import {
   buildDeepLink,
   buildOpenID4VPDeepLink,
   detectMobilePlatform,
-  supportsDeepLinks,
   type WalletHandoffKind,
   type WalletScheme,
 } from "@authbound/core";
@@ -110,8 +109,7 @@ export const DeepLinkButton = defineComponent({
     const isOpening = ref(false);
 
     onMounted(() => {
-      const platform = detectMobilePlatform();
-      isMobile.value = platform !== null && supportsDeepLinks();
+      isMobile.value = detectMobilePlatform() !== "other";
     });
 
     const handleClick = () => {
