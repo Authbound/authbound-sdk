@@ -53,6 +53,26 @@ API calls throw `AuthboundClientError` with:
   when you contact support)
 - `details`: structured details the API returned, such as validation issues
 
+Import an error class from the entry point you already use. `/next`,
+`/express` and `/hono` export `AuthboundClientError`,
+`ResultTokenVerificationError`, `ClaimsUnavailableError`,
+`BrowserVerificationResponseError` and `BrowserWalletUrlError`; `/edge`
+exports `ResultTokenVerificationError` and `ClaimsUnavailableError`. Every
+entry point shares the same classes, so `instanceof` works across them:
+
+```typescript
+import { AuthboundClientError } from "@authbound/server/express";
+
+try {
+  await authbound.verifications.create({ policyId, customerUserRef });
+} catch (error) {
+  if (error instanceof AuthboundClientError) {
+    console.error("Authbound request failed:", error.code, error.requestId);
+  }
+  throw error;
+}
+```
+
 ## OpenID4VC Issuance
 
 Use `AuthboundClient` on your server to create credential definitions and OpenID4VCI wallet offers. See the runnable example in [`examples/issuer-agent-basic`](https://github.com/Authbound/authbound-sdk/tree/main/examples/issuer-agent-basic).
@@ -186,6 +206,7 @@ export const authboundConfig: AuthboundConfig = {
   publishableKey: process.env.NEXT_PUBLIC_AUTHBOUND_PK!,
   secret: process.env.AUTHBOUND_SESSION_SECRET!, // Min 32 characters
   allowedOrigins: [process.env.NEXT_PUBLIC_APP_URL!],
+  allowedPolicies: ["pol_age_over_18_eudi_v1"], // The policies your app verifies with
   webhookSecret: process.env.AUTHBOUND_WEBHOOK_SECRET!,
   routes: {
     protected: [
@@ -307,6 +328,19 @@ same-origin `POST /api/authbound/session` route after the browser observes a
 verified status. That route validates the pending same-origin browser binding,
 fetches the signed verification result with your secret key, and only then sets
 the SDK session cookie.
+
+The browser names the policy when it creates a verification. Set
+`allowedPolicies` to the policy ID, or the list of IDs, your app verifies
+with. The create route then refuses any other policy with `403` and
+`POLICY_NOT_ALLOWED` before it calls the API, and the session route sets no
+session cookie for a verification whose result token names another policy or
+none. An empty string or list is a configuration error. Without the setting,
+the create route accepts any policy the API accepts for your key, so apps
+should set it.
+
+The session records the policy ID from the result token:
+`getVerificationFromCookie` and `getVerificationFromToken` return it as
+`policyId`. Sessions set before this version have none.
 
 The session route accepts a browser request that carries a valid `Origin` and
 `Sec-Fetch-Site: same-origin`, so an app served over HTTPS behind a proxy or
@@ -466,11 +500,15 @@ attestation.
 `verifyResultToken` checks the ES256 signature against the deployment's
 `/v1/jwks`, the issuer, that `sub` is this verification, and `exp`.
 `verificationId` is required: without it a valid token for any verification
-would pass. Pass `audience` (your project ID) to check `aud` as well; Authbound
-signs a result token only for the project that owns the verification, so the
-`sub` check already pins it to your project. Result tokens are valid for one
-hour from each read. Set `resultIssuer` on the client when your deployment's
-`iss` is not the origin of `apiUrl`.
+would pass. Pass `audience` to check `aud` as well; Authbound signs a result
+token only for the project that owns the verification, so the `sub` check
+already pins it to your project. `aud` is the `prj_...` ID of the project in the
+key's mode, not the Project ID (a UUID) on the dashboard's Settings page:
+on the dashboard's Support page, choose the project, and
+**Copy support details** lists it as `Control Plane project ID` (test) and
+`Live Control Plane project ID` (live).
+Result tokens are valid for one hour from each read. Set `resultIssuer` on the
+client when your deployment's `iss` is not the origin of `apiUrl`.
 
 A failed check throws `ResultTokenVerificationError` whose `reason` names it:
 `unknown_key` (the token was most likely issued by another Authbound host than
@@ -648,6 +686,7 @@ interface AuthboundConfig {
   
   // Optional
   apiUrl?: string;             // Authbound API host; falls back to AUTHBOUND_API_URL, one is required
+  allowedPolicies?: string | string[]; // Policy IDs the handlers accept; set it
   cookie?: CookieOptions;       // Cookie configuration
   debug?: boolean;             // Enable debug logging
 }

@@ -17,6 +17,7 @@ import {
   type VNode,
 } from "vue";
 import { useVerification } from "../composables/useVerification";
+import { DeepLinkButton } from "./DeepLinkButton";
 import { QRCodeWithLoading } from "./QRCode";
 import { VerificationStatus } from "./VerificationStatus";
 
@@ -67,6 +68,11 @@ export const VerificationWall = defineComponent({
       type: String,
       default: "Try Again",
     },
+    /** Show a button that opens the wallet when the page is on a phone */
+    showDeepLink: {
+      type: Boolean,
+      default: true,
+    },
     /** Callback when verified */
     onVerified: {
       type: Function as PropType<(verification: VerificationSuccess) => void>,
@@ -85,6 +91,8 @@ export const VerificationWall = defineComponent({
       isVerified,
       isFailed,
       authorizationRequestUrl,
+      deepLink,
+      walletHandoffKind,
       error,
       timeRemaining,
       startVerification,
@@ -252,6 +260,21 @@ export const VerificationWall = defineComponent({
             },
             [qrContent]
           ),
+          ...(props.showDeepLink && authorizationRequestUrl.value
+            ? [
+                // Renders nothing on desktop: a phone cannot scan its own screen.
+                h(DeepLinkButton, {
+                  authorizationRequestUrl: authorizationRequestUrl.value,
+                  deepLink: deepLink.value ?? undefined,
+                  walletHandoffKind: walletHandoffKind.value ?? undefined,
+                  class: "ab-wall__button ab-wall__button--primary",
+                  style: {
+                    ...buttonStyle.value,
+                    marginBottom: "var(--ab-space-6, 1.5rem)",
+                  },
+                }),
+              ]
+            : []),
           h(VerificationStatus, {
             status: status.value,
             timeRemaining: timeRemaining.value ?? undefined,

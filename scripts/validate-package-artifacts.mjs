@@ -41,6 +41,28 @@ const edgeRuntimeEntrypoints = [
   "packages/nextjs/dist/middleware.cjs",
   "packages/nuxt/dist/runtime/server/middleware.js",
 ];
+// The entry points must share one copy of each class per module format, so
+// `instanceof` and the verified result token check hold across them.
+const serverEntrypointFiles = {
+  ".": "index",
+  "./next": "next/index",
+  "./express": "express/index",
+  "./hono": "hono/index",
+  "./edge": "edge",
+};
+const serverSharedErrorClasses = {
+  AuthboundClientError: [".", "./next", "./express", "./hono"],
+  BrowserVerificationResponseError: [".", "./next", "./express", "./hono"],
+  BrowserWalletUrlError: [".", "./next", "./express", "./hono"],
+  ClaimsUnavailableError: [".", "./next", "./express", "./hono", "./edge"],
+  ResultTokenVerificationError: [
+    ".",
+    "./next",
+    "./express",
+    "./hono",
+    "./edge",
+  ],
+};
 const nextjsMiddlewareHelperNames = [
   "authboundMiddleware",
   "chainMiddleware",
@@ -374,6 +396,66 @@ runNodeCheck(
   [
     "-e",
     `const { generateWebhookSignature, verifyWebhookSignature } = require("./dist/index.cjs");${webhookSmoke}`,
+  ],
+  "packages/server"
+);
+
+function serverSharedClassesSmoke(loadExpression) {
+  return `
+const files = ${JSON.stringify(serverEntrypointFiles)};
+const errorClasses = ${JSON.stringify(serverSharedErrorClasses)};
+const modules = {};
+for (const [subpath, file] of Object.entries(files)) {
+  modules[subpath] = await ${loadExpression};
+}
+for (const [name, subpaths] of Object.entries(errorClasses)) {
+  for (const subpath of subpaths) {
+    const ErrorClass = modules[subpath][name];
+    if (typeof ErrorClass !== "function") {
+      throw new Error(subpath + " does not export " + name);
+    }
+    if (!(new ErrorClass("none", "test") instanceof modules["."][name])) {
+      throw new Error(name + " from " + subpath + " is another copy of the class");
+    }
+  }
+}
+const jose = await import("jose");
+const { privateKey, publicKey } = await jose.generateKeyPair("ES256");
+const publicJwk = { ...(await jose.exportJWK(publicKey)), kid: "k1", alg: "ES256" };
+const token = await new jose.SignJWT({ status: "verified", claims_sha256: null })
+  .setProtectedHeader({ alg: "ES256", kid: "k1" })
+  .setIssuer("https://issuer.test")
+  .setSubject("vrf_test")
+  .setExpirationTime("5m")
+  .sign(privateKey);
+const verified = await modules["./edge"].verifyResultToken(token, {
+  keys: jose.createLocalJWKSet({ keys: [publicJwk] }),
+  issuer: "https://issuer.test",
+  verificationId: "vrf_test",
+});
+const refusal = await modules["."].verifyClaimsDigest(undefined, undefined, verified).then(
+  () => new Error("verifyClaimsDigest accepted a result without claims"),
+  (error) => error
+);
+if (!(refusal instanceof modules["."].ClaimsUnavailableError)) {
+  throw new Error("verifyClaimsDigest refused a token from @authbound/server/edge: " + refusal);
+}
+`;
+}
+runNodeCheck(
+  "@authbound/server ESM shared classes across entry points",
+  [
+    "--input-type=module",
+    "-e",
+    serverSharedClassesSmoke('import("./dist/" + file + ".js")'),
+  ],
+  "packages/server"
+);
+runNodeCheck(
+  "@authbound/server CJS shared classes across entry points",
+  [
+    "-e",
+    `(async () => {${serverSharedClassesSmoke('require("./dist/" + file + ".cjs")')}})().catch((error) => { console.error(error); process.exit(1); });`,
   ],
   "packages/server"
 );

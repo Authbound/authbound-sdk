@@ -33,7 +33,9 @@ with `data.code: "NETWORK_ERROR"` when the host cannot be reached.
 The module exposes the SDK verification and session routes under
 `/api/authbound`. After the browser observes a verified status, the session route
 validates the pending same-origin binding and fetches the signed result with your
-secret key before setting the SDK cookie.
+secret key before setting the SDK cookie. Both routes accept only the
+configured `policyId`: the session route sets no cookie for a verification of
+another policy, and records the policy ID in the session.
 
 SDK-managed sessions require the Web Locks API. Same-origin tabs serialize browser session mutations under a lock keyed by the resolved endpoint origin. For browsers or embedded webviews without `navigator.locks`, or when several origins share a parent-domain cookie, set `sessionMode: "manual"` and coordinate session creation on your server.
 

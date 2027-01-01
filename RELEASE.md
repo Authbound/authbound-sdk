@@ -1,8 +1,9 @@
 # Authbound Public SDK Release Process
 
-The public SDK is released manually, with CI proving readiness but never
-publishing to npm. This keeps credentials out of GitHub Actions while making the
-release repeatable.
+A release is started by hand. CI proves readiness and stages the packages on
+npm through trusted publishing; a maintainer then approves every staged version
+with two-factor authentication. No npm token is stored anywhere, and CI alone
+can never make a version installable.
 
 ## Version Policy
 
@@ -139,24 +140,63 @@ Use short conventional prefixes so release notes stay scannable:
    ```
 
 9. Wait for the `SDK Release Check` workflow to pass on the tag.
-10. In the mono repo, check out the tagged commit in `packages/public-sdk`. Then,
-    from the mono repo root, run:
+10. Run the `SDK Publish` workflow on the tag:
 
-   ```bash
-   pnpm sdk:publish -- --dry-run
-   ```
+    ```bash
+    gh workflow run sdk-publish.yml --ref sdk-v0.6.0
+    ```
 
-11. After approval, publish manually from the mono repo root:
-
-   ```bash
-   pnpm sdk:publish -- --tag latest
-   ```
-
+    It repeats the release check and packs the six packages. Then open the run on
+    GitHub, choose **Review deployments**, and approve the `npm` environment. Wait
+    until the `Stage on npm` job has passed. A version with a suffix such as
+    `-rc.1` is staged with the `next` tag, every other one with `latest`. If
+    staging stops half way, reject the versions already staged before you run it
+    again.
+11. On npmjs.com, open **Staged Packages**, compare the versions with the tag and
+    approve them in this order: `core`, `server`, `react`, `vue`, `nextjs`,
+    `nuxt`. npm scans a new version before it can be installed, so allow up to
+    15 minutes, then install each package in an empty project.
 12. Record the SDK commit, tag, npm version, and publish result in the platform
     release evidence.
 
 ## CI Boundary
 
 GitHub Actions reads the affected set from `scripts/release-set.mjs`, then runs
-install and `pnpm release:check` for `workflow_dispatch` and `sdk-v*` tags. It
-does not run `npm publish` and must not receive npm tokens.
+install and `pnpm release:check` for `workflow_dispatch` and `sdk-v*` tags.
+
+`SDK Publish` runs only when started by hand. Its first job checks and packs, and
+runs on any branch as a rehearsal. Its second job stages the tarballs. That job
+alone can request an npm identity, runs no repository or dependency code, and is
+skipped unless it runs on an `sdk-v*` tag and the repository variable
+`NPM_TRUSTED_PUBLISHING` is `enabled`. Do not add npm tokens to this repository.
+
+## Trusted Publishing Setup
+
+Trusted publishing is prepared but not switched on. Do this once, on the day of
+the first release that uses it: a new trusted publisher expires unless its first
+publish succeeds within two days, and you would have to delete it and add it
+again. After that first publish it does not expire.
+
+1. On GitHub, open **Settings** > **Environments** > **New environment**, name it
+   `npm`, add the maintainers as **Required reviewers**, and under **Deployment
+   branches and tags** allow only the tag pattern `sdk-v*`.
+2. For each of the six packages, open its page on npmjs.com, then **Settings** >
+   **Trusted publishing** > **Add trusted publisher** > **GitHub Actions**, and
+   enter these values exactly (they are case-sensitive, and npm does not check
+   them on save):
+
+   | Field | Value |
+   | --- | --- |
+   | Organization or user | `Authbound` |
+   | Repository | `authbound-sdk` |
+   | Workflow filename | `sdk-publish.yml` |
+   | Environment name | `npm` |
+   | Allowed actions | leave `npm publish` and `npm dist-tag` off |
+
+   Staging is always allowed. Leaving `npm publish` off means a version always
+   needs a human approval.
+3. On GitHub, open **Settings** > **Secrets and variables** > **Actions** >
+   **Variables** and add `NPM_TRUSTED_PUBLISHING` with the value `enabled`.
+4. After the first release, open each package's **Settings** > **Publishing
+   access**, choose **Require two-factor authentication and disallow tokens**, and
+   revoke any npm token that is left.
