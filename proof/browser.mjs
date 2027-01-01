@@ -8,6 +8,9 @@ page.on("response", (r) => r.url().includes("/api/authbound") && console.log("[a
 const t = Date.now();
 let verified = true;
 await page.goto(url);
+// React and Next.js wait for a click; the Vue wall starts by itself.
+const start = page.getByRole("button", { name: "Start Verification" });
+if (!process.argv[4]) { await start.waitFor({ timeout: 20_000 }); await start.click(); }
 try { await page.getByText("You are verified").waitFor({ timeout: waitMs }); } catch { verified = false; }
 const status = await page.evaluate(async () => (await (await fetch("/api/authbound/status")).json()).isVerified);
 console.log(`RESULT shown=${verified} session=${status} after=${((Date.now() - t) / 1000).toFixed(1)}s`);

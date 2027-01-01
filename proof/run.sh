@@ -3,8 +3,9 @@
 # Fresh npm install, README or guide setup, real Chrome, a stand-in API. Fake keys only.
 set -euo pipefail
 source=$1; app=$2; stream=$3; here=$(cd "$(dirname "$0")" && pwd)
-front=${app%%-*}; work=$RUNNER_TEMP/app; cp -r "$here/$front" "$work"; cp "$here"/*.mjs "$here"/*.ts "$work"; cd "$work"
-[ "$source" = published ] && sed -i '/Error/d' server-express.ts server-hono.ts  # 0.6.0 exports no error classes there
+front=${app%%-*}; work=$RUNNER_TEMP/app; cp -r "$here/$front" "$work"; cp "$here"/*.mjs "$work"; [ "$front" = next ] || cp "$here"/*.ts "$work"; cd "$work"
+# 0.6.0 exports no error classes on these entry points.
+if [ "$source" = published ] && [ "$front" != next ]; then sed -i '/MainError/d; s/AuthboundClientError, //' server-express.ts server-hono.ts; fi
 node - "$source" "$front" "$here/tarballs" <<'NODE'
 const { readdirSync, writeFileSync } = require("node:fs");
 const [, , source, front, dir] = process.argv;
@@ -32,7 +33,7 @@ else
   npx vite >vite.log 2>&1 & url=http://localhost:5173/
 fi
 for _ in $(seq 60); do curl -ksf -o /dev/null "$url" && curl -s -o /dev/null http://localhost:3000/api/authbound/status && break; sleep 1; done
-code=0; node browser.mjs "$url" 45000 || code=$?
+code=0; node browser.mjs "$url" 45000 $([ "$front" = vue ] && echo auto) || code=$?
 echo "--- server"; tail -20 server.log; echo "--- mock"; sort mock.log | uniq -c | head -20
 if [ "$source" = fixed ]; then exit $code; fi
 [ $code -ne 0 ] && echo "EXPECTED: the published 0.6.0 fails here" || { echo "::error::0.6.0 passes here"; exit 1; }

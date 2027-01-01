@@ -43,7 +43,7 @@ jobs:
         with:
           node-version: "24"
       - run: pnpm install --frozen-lockfile
-      - run: pnpm release:check
+      - run: mv proof "$RUNNER_TEMP/proof" && pnpm release:check
   app:
     needs: pack
     runs-on: ubuntu-latest
