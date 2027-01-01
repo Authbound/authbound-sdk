@@ -45,7 +45,7 @@ function resultTokenFor(policyId: string): string {
   })}.signature`;
 }
 
-function createEvent(pendingCookie: string) {
+function createEvent(cookie: string) {
   const responseHeaders = new Map<string, string | string[]>();
   return {
     responseHeaders,
@@ -63,7 +63,7 @@ function createEvent(pendingCookie: string) {
           connection: {},
           headers: {
             "content-type": "application/json",
-            cookie: `__authbound_pending=${pendingCookie}`,
+            cookie,
             host: "app.example.com",
             origin: "http://app.example.com",
             "sec-fetch-site": "same-origin",
@@ -120,16 +120,21 @@ describe("Nuxt session policy", () => {
     };
   });
 
-  async function finalize() {
-    const pending = await createToken({
+  function pendingToken(verificationId: string): Promise<string> {
+    return createToken({
       secret: sessionSecret,
       userRef: "user_123",
-      verificationId: "vrf_test123",
+      verificationId,
       status: "PENDING",
       assuranceLevel: "NONE",
       expiresIn: 600,
     });
-    const { event, responseHeaders } = createEvent(pending);
+  }
+
+  async function finalize(cookie?: string) {
+    const { event, responseHeaders } = createEvent(
+      cookie ?? `__authbound_pending=${await pendingToken("vrf_test123")}`
+    );
     const body = await sessionHandler(event as never);
     return { body, responseHeaders };
   }
@@ -146,6 +151,19 @@ describe("Nuxt session policy", () => {
         sessionSecret
       )
     ).toMatchObject({ isVerified: true, policyId: "pol_age_v1" });
+  });
+
+  it("finishes the verification of one tab and keeps the other tab's", async () => {
+    result.resultToken = resultTokenFor("pol_age_v1");
+
+    const { body, responseHeaders } = await finalize(
+      `__authbound_pending_vrf_test123=${await pendingToken("vrf_test123")}; __authbound_pending_vrf_other=${await pendingToken("vrf_other")}`
+    );
+
+    expect(body).toMatchObject({ isVerified: true });
+    const cookies = [responseHeaders.get("set-cookie") ?? []].flat().join();
+    expect(cookies).toContain("__authbound_pending_vrf_test123=;");
+    expect(cookies).not.toContain("vrf_other");
   });
 
   it("sets no session for a verification of another policy", async () => {

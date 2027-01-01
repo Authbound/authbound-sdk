@@ -163,7 +163,7 @@ describe("createAuthboundHandlers browser verification contract", () => {
         "eudi-openid4vp://?client_id=https%3A%2F%2Feudi-verifier.authbound.test&request_uri=https%3A%2F%2Feudi-verifier.authbound.test%2Fwallet%2Frequest.jwt%2Fabc",
     });
     expect(response.headers.get("set-cookie")).toContain(
-      "__authbound_pending="
+      "__authbound_pending_vrf_test123="
     );
     expect(fetchMock).toHaveBeenCalledWith(
       "https://api.authbound.test/v1/verifications",
@@ -224,7 +224,7 @@ describe("createAuthboundHandlers browser verification contract", () => {
     );
     const pendingCookie = createResponse.headers.get("set-cookie");
 
-    expect(pendingCookie).toContain("__authbound_pending=");
+    expect(pendingCookie).toContain("__authbound_pending_vrf_test123=");
 
     const response = await POST(
       new Request("https://app.example.com/api/authbound/session", {
@@ -250,7 +250,7 @@ describe("createAuthboundHandlers browser verification contract", () => {
     });
     expect(response.headers.get("set-cookie")).toContain("__authbound=");
     expect(response.headers.get("set-cookie")).toContain(
-      "__authbound_pending=;"
+      "__authbound_pending_vrf_test123=;"
     );
     expect(fetchMock.mock.calls[1]?.[1]).toEqual(
       expect.objectContaining({

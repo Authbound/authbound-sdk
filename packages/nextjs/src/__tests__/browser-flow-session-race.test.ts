@@ -72,18 +72,12 @@ describe("browser flow session cookie ordering", () => {
     let resolveFirstResult: (response: Response) => void = () => {};
 
     function applyResponseCookies(response: Response): void {
-      const setCookie = response.headers.get("set-cookie") ?? "";
-      for (const name of ["__authbound", "__authbound_pending"]) {
-        const value = new RegExp(`(?:^|,\\s*)${name}=([^;]*)`).exec(
-          setCookie
-        )?.[1];
-        if (value === undefined) {
-          continue;
-        }
-        if (value.length === 0) {
-          cookies.delete(name);
-        } else {
+      for (const line of response.headers.getSetCookie()) {
+        const [, name = "", value] = /^([^=]+)=([^;]*)/.exec(line) ?? [];
+        if (value) {
           cookies.set(name, value);
+        } else {
+          cookies.delete(name);
         }
       }
     }
@@ -179,7 +173,7 @@ describe("browser flow session cookie ordering", () => {
     await restart;
     await vi.waitFor(() => expect(cookies.has("__authbound")).toBe(true));
 
-    const pendingToken = cookies.get("__authbound_pending");
+    const pendingToken = cookies.get("__authbound_pending_vrf_second");
     expect(pendingToken).toBeDefined();
     await expect(
       getVerificationFromToken(pendingToken ?? "", SESSION_SECRET)
@@ -223,12 +217,10 @@ describe("browser flow session cookie ordering", () => {
           const response = await createHandler(
             new Request(url, { ...init, headers })
           );
-          const setCookie = response.headers.get("set-cookie") ?? "";
-          const pendingCookie = /(?:^|,\s*)__authbound_pending=([^;]*)/.exec(
-            setCookie
-          )?.[1];
-          if (pendingCookie) {
-            cookies.set("__authbound_pending", pendingCookie);
+          for (const line of response.headers.getSetCookie()) {
+            const [, name = "", value = ""] =
+              /^([^=]+)=([^;]*)/.exec(line) ?? [];
+            cookies.set(name, value);
           }
           return response;
         }
@@ -263,15 +255,75 @@ describe("browser flow session cookie ordering", () => {
     await Promise.all([firstStart, secondStart]);
 
     expect(createCount).toBe(2);
-    const pendingToken = cookies.get("__authbound_pending");
-    expect(pendingToken).toBeDefined();
-    await expect(
-      getVerificationFromToken(pendingToken ?? "", SESSION_SECRET)
-    ).resolves.toMatchObject({
-      status: "PENDING",
-      verificationId: "vrf_second",
-    });
+    for (const verificationId of ["vrf_first", "vrf_second"]) {
+      const pendingToken = cookies.get(`__authbound_pending_${verificationId}`);
+      await expect(
+        getVerificationFromToken(pendingToken ?? "", SESSION_SECRET)
+      ).resolves.toMatchObject({ status: "PENDING", verificationId });
+    }
     expect(lockRequest).toHaveBeenCalledTimes(2);
+  });
+
+  it("finishes the verification of each tab", async () => {
+    const cookies = new Map<string, string>();
+    const options = {
+      gatewayUrl: "https://api.authbound.io",
+      secret: "sk_test_secret",
+      sessionSecret: SESSION_SECRET,
+    };
+    const create = createVerificationRoute({
+      ...options,
+      policyId: "pol_authbound_pension_v1" as never,
+    });
+    const finalize = createSessionRoute(options);
+    const ids = ["vrf_first", "vrf_second"];
+    let created = 0;
+    global.fetch = vi.fn(async (input: string | URL | Request) =>
+      `${input}`.endsWith("/result")
+        ? Response.json({
+            verification_id: `${input}`.split("/").at(-2),
+            status: "verified",
+            result_token: "signed_result_token",
+            claims_status: "none",
+          })
+        : gatewayVerification(ids[created++] ?? "")
+    ) as typeof fetch;
+
+    async function send(
+      route: (request: Request) => Promise<Response>,
+      body: unknown
+    ): Promise<number> {
+      const response = await route(
+        new Request(`${BROWSER_ORIGIN}/api/authbound`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            cookie: [...cookies].map(([k, v]) => `${k}=${v}`).join("; "),
+            origin: BROWSER_ORIGIN,
+            "sec-fetch-site": "same-origin",
+          },
+          body: JSON.stringify(body),
+        })
+      );
+      for (const line of response.headers.getSetCookie()) {
+        const [, name = "", value] = /^([^=]+)=([^;]*)/.exec(line) ?? [];
+        if (value) {
+          cookies.set(name, value);
+        } else {
+          cookies.delete(name);
+        }
+      }
+      return response.status;
+    }
+
+    await send(create, {});
+    await send(create, {});
+    for (const verificationId of ids) {
+      expect(
+        await send(finalize, { verificationId, clientToken: "client_token" })
+      ).toBe(200);
+    }
+    expect([...cookies.keys()]).toEqual(["__authbound"]);
   });
 
   it("fails closed when SDK sessions cannot coordinate across browser realms", async () => {

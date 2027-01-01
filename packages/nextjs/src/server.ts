@@ -38,9 +38,13 @@ import {
   createHandlerKernelInvalidRequestBody,
   createToken,
   fetchAuthboundApi,
+  findPendingCookie,
   getVerificationFromToken,
   type IssuanceWebhookEvent,
+  type PendingCookieEffects,
   parseWebhookEvent,
+  pendingCookieName,
+  pendingCookiesToClear,
   redactSensitiveText,
   resolveApiUrl,
   toBrowserVerificationResponse,
@@ -119,7 +123,8 @@ export interface VerificationRouteOptions {
   sessionSecret?: string;
 
   /**
-   * Verification cookie name. The pending cookie uses `${cookieName}_pending`.
+   * Verification cookie name. The cookie of an open verification uses
+   * `${cookieName}_pending_${verificationId}`.
    * @default "__authbound"
    */
   cookieName?: string;
@@ -829,7 +834,7 @@ export function createVerificationRoute(
           : undefined;
       const sessionSecret = getOptionalSessionSecret(configuredSessionSecret);
       if (sessionMode === "sdk" && verificationId && sessionSecret) {
-        await setPendingVerificationCookie(response, {
+        await setPendingVerificationCookie(request, response, {
           secret: sessionSecret,
           cookieName,
           verificationId,
@@ -1553,10 +1558,6 @@ function getOptionalSessionSecret(fallback?: string): string | undefined {
   return fallback ?? process.env.AUTHBOUND_SESSION_SECRET;
 }
 
-function getPendingCookieName(cookieName: string): string {
-  return `${cookieName}_pending`;
-}
-
 function getCookieValue(request: Request, name: string): string | undefined {
   const cookieHeader = request.headers.get("cookie");
   if (!cookieHeader) {
@@ -1573,6 +1574,7 @@ function getCookieValue(request: Request, name: string): string | undefined {
 }
 
 async function setPendingVerificationCookie(
+  request: Request,
   response: NextResponse,
   options: {
     secret: string;
@@ -1592,22 +1594,26 @@ async function setPendingVerificationCookie(
     expiresIn: maxAge,
   });
 
-  response.cookies.set(getPendingCookieName(options.cookieName), token, {
+  const { cookieName, verificationId } = options;
+  response.cookies.set(pendingCookieName(cookieName, verificationId), token, {
     maxAge,
     path: "/",
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
     httpOnly: true,
   });
+  clearPendingVerificationCookies(request, response, cookieName, {
+    setPendingVerification: { verificationId },
+  });
 }
 
 async function getPendingVerificationFromRequest(
   request: Request,
+  requestBody: unknown,
   options: { secret: string; cookieName: string }
 ) {
-  const token = getCookieValue(
-    request,
-    getPendingCookieName(options.cookieName)
+  const token = findPendingCookie(options.cookieName, requestBody, (name) =>
+    getCookieValue(request, name)
   );
   if (!token) {
     return null;
@@ -1616,17 +1622,25 @@ async function getPendingVerificationFromRequest(
   return getVerificationFromToken(token, options.secret);
 }
 
-function clearPendingVerificationCookie(
+function clearPendingVerificationCookies(
+  request: Request,
   response: NextResponse,
-  cookieName: string
+  cookieName: string,
+  effects: PendingCookieEffects
 ): void {
-  response.cookies.set(getPendingCookieName(cookieName), "", {
-    maxAge: 0,
-    path: "/",
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    httpOnly: true,
-  });
+  for (const name of pendingCookiesToClear(
+    cookieName,
+    request.headers.get("cookie"),
+    effects
+  )) {
+    response.cookies.set(name, "", {
+      maxAge: 0,
+      path: "/",
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      httpOnly: true,
+    });
+  }
 }
 
 /**
@@ -1711,6 +1725,7 @@ export function createSessionRoute(
       const sessionSecret = getSessionSecret(configuredSessionSecret);
       const pendingVerification = await getPendingVerificationFromRequest(
         request,
+        body,
         { secret: sessionSecret, cookieName }
       );
       if (
@@ -1782,7 +1797,10 @@ export function createSessionRoute(
         sameSite: "lax",
         httpOnly: true,
       });
-      clearPendingVerificationCookie(response, cookieName);
+      clearPendingVerificationCookies(request, response, cookieName, {
+        setVerification: { verificationId },
+        clearPendingVerification: true,
+      });
 
       return response;
     } catch (error) {

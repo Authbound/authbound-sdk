@@ -21,6 +21,7 @@ import type { Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { CookieOptions as HonoCookieOptions } from "hono/utils/cookie";
 import { createToken, getVerificationFromToken } from "../core/jwt";
+import { findPendingCookie, pendingCookieName } from "../core/pending-cookies";
 import type {
   AuthboundConfig,
   AuthboundVerificationContext,
@@ -36,10 +37,6 @@ import { getDefaultCookieOptions } from "../core/types";
  */
 export function getCookieName(config: AuthboundConfig): string {
   return config.cookie?.name ?? getDefaultCookieOptions().name;
-}
-
-export function getPendingCookieName(config: AuthboundConfig): string {
-  return `${getCookieName(config)}_pending`;
 }
 
 // ============================================================================
@@ -97,9 +94,12 @@ export async function getVerificationFromCookie(
 
 export async function getPendingVerificationFromCookie(
   c: Context,
-  config: AuthboundConfig
+  config: AuthboundConfig,
+  requestBody: unknown
 ): Promise<AuthboundVerificationContext | null> {
-  const token = getCookie(c, getPendingCookieName(config));
+  const token = findPendingCookie(getCookieName(config), requestBody, (name) =>
+    getCookie(c, name)
+  );
   if (!token) return null;
 
   return getVerificationFromToken(token, config.secret);
@@ -159,7 +159,12 @@ export async function setPendingVerificationCookie(
     expiresIn: maxAge,
   });
 
-  setCookie(c, getPendingCookieName(config), token, {
+  const cookieName = pendingCookieName(
+    getCookieName(config),
+    sessionData.verificationId
+  );
+
+  setCookie(c, cookieName, token, {
     ...buildCookieOptions(config),
     maxAge,
     httpOnly: true,
@@ -186,11 +191,12 @@ export function clearVerificationCookie(
 
 export function clearPendingVerificationCookie(
   c: Context,
-  config: AuthboundConfig
+  config: AuthboundConfig,
+  cookieName: string
 ): void {
   const cookieOptions = buildCookieOptions(config);
 
-  deleteCookie(c, getPendingCookieName(config), {
+  deleteCookie(c, cookieName, {
     path: cookieOptions.path,
     domain: cookieOptions.domain,
     secure: cookieOptions.secure,

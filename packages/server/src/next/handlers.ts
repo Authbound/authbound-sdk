@@ -11,6 +11,7 @@ import {
   processWebhookHandlerKernel,
   signOutHandlerKernel,
 } from "../core/handler-kernel";
+import { pendingCookiesToClear } from "../core/pending-cookies";
 import type {
   AuthboundConfig,
   CreateVerificationResponse,
@@ -23,6 +24,7 @@ import {
   clearPendingVerificationCookie,
   clearVerificationCookie,
   createJsonResponse,
+  getCookieName,
   getPendingVerificationFromCookie,
   getVerificationFromCookie,
   setPendingVerificationCookie,
@@ -230,6 +232,7 @@ export function createAuthboundHandlers(
 // ============================================================================
 
 async function applyCookieEffects(
+  request: Request,
   response: ReturnType<typeof createJsonResponse>,
   config: AuthboundConfig,
   effects: HandlerKernelCookieEffects | undefined
@@ -250,18 +253,23 @@ async function applyCookieEffects(
       effects.setPendingVerification
     );
   }
-  if (effects.clearPendingVerification) {
-    clearPendingVerificationCookie(response, config);
+  for (const name of pendingCookiesToClear(
+    getCookieName(config),
+    request.headers.get("cookie"),
+    effects
+  )) {
+    clearPendingVerificationCookie(response, config, name);
   }
 }
 
 async function toResponse(
+  request: Request,
   result: HandlerKernelResponse,
   config: AuthboundConfig
 ): Promise<Response> {
   const response = createJsonResponse(result.body, result.status);
   try {
-    await applyCookieEffects(response, config, result.cookies);
+    await applyCookieEffects(request, response, config, result.cookies);
     return response;
   } catch (error) {
     const mapped = mapHandlerKernelException(error, "Cookie handling", config);
@@ -278,6 +286,7 @@ async function handleCreateVerification(
   const requestBody = await request.json().catch(() => null);
   const getUserRef = options.getUserRef;
   return toResponse(
+    request,
     await createVerificationHandlerKernel({
       requestBody,
       config,
@@ -298,13 +307,16 @@ async function handleFinalizeSession(
   client: AuthboundClient
 ): Promise<Response> {
   const getUserRef = options.getUserRef;
+  const requestBody = await request.json().catch(() => null);
   return toResponse(
+    request,
     await finalizeSessionHandlerKernel({
       request,
-      requestBody: await request.json().catch(() => null),
+      requestBody,
       pendingVerification: await getPendingVerificationFromCookie(
         request as CookieReadableRequest,
-        config
+        config,
+        requestBody
       ),
       config,
       client,
@@ -320,6 +332,7 @@ async function handleWebhook(
   options: HandlersOptions
 ): Promise<Response> {
   return toResponse(
+    request,
     await processWebhookHandlerKernel({
       rawBody: await request.text(),
       signature: request.headers.get("x-authbound-signature"),
@@ -342,6 +355,7 @@ async function handleGetStatus(
   config: AuthboundConfig
 ): Promise<Response> {
   return toResponse(
+    request,
     await getStatusHandlerKernel({
       config,
       getVerification: () =>
@@ -352,10 +366,10 @@ async function handleGetStatus(
 }
 
 async function handleSignOut(
-  _request: Request,
+  request: Request,
   config: AuthboundConfig
 ): Promise<Response> {
-  return toResponse(await signOutHandlerKernel({ config }), config);
+  return toResponse(request, await signOutHandlerKernel({ config }), config);
 }
 
 // ============================================================================

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server.js";
 import { createToken, getVerificationFromToken } from "../core/jwt";
+import { findPendingCookie, pendingCookieName } from "../core/pending-cookies";
 import type {
   AuthboundConfig,
   AuthboundVerificationContext,
@@ -31,10 +32,6 @@ export interface CookieMutableResponse extends Response {
  */
 export function getCookieName(config: AuthboundConfig): string {
   return config.cookie?.name ?? getDefaultCookieOptions().name;
-}
-
-export function getPendingCookieName(config: AuthboundConfig): string {
-  return `${getCookieName(config)}_pending`;
 }
 
 // ============================================================================
@@ -124,11 +121,15 @@ export async function getVerificationFromCookie(
 
 export async function getPendingVerificationFromCookie(
   request: CookieReadableRequest,
-  config: AuthboundConfig
+  config: AuthboundConfig,
+  requestBody: unknown
 ): Promise<AuthboundVerificationContext | null> {
-  const token =
-    request.cookies?.get(getPendingCookieName(config))?.value ??
-    getCookieHeaderValue(request, getPendingCookieName(config));
+  const token = findPendingCookie(
+    getCookieName(config),
+    requestBody,
+    (name) =>
+      request.cookies?.get(name)?.value ?? getCookieHeaderValue(request, name)
+  );
   if (!token) return null;
 
   return getVerificationFromToken(token, config.secret);
@@ -201,8 +202,12 @@ export async function setPendingVerificationCookie(
   });
 
   const cookieOptions = buildCookieOptions(config);
+  const cookieName = pendingCookieName(
+    getCookieName(config),
+    verificationData.verificationId
+  );
 
-  response.cookies.set(getPendingCookieName(config), token, {
+  response.cookies.set(cookieName, token, {
     maxAge,
     path: cookieOptions.path,
     domain: cookieOptions.domain,
@@ -238,11 +243,12 @@ export function clearVerificationCookie(
 
 export function clearPendingVerificationCookie(
   response: CookieMutableResponse,
-  config: AuthboundConfig
+  config: AuthboundConfig,
+  cookieName: string
 ): CookieMutableResponse {
   const cookieOptions = buildCookieOptions(config);
 
-  response.cookies.set(getPendingCookieName(config), "", {
+  response.cookies.set(cookieName, "", {
     maxAge: 0,
     path: cookieOptions.path,
     domain: cookieOptions.domain,
