@@ -30,14 +30,14 @@ Without one the server routes answer `500` with `data.code: "MISSING_API_URL"`
 (`INVALID_API_URL` for a value that is not an absolute http(s) URL), and `502`
 with `data.code: "NETWORK_ERROR"` when the host cannot be reached.
 
-By default the module's server middleware protects every page: a request
-without a verified session is redirected to `verifyPath` (default `/verify`)
-with a `returnTo` query parameter. Your app provides that page, for example with
+By default the module's server middleware protects every page and server route
+of your app: a request without a verified session is redirected to `verifyPath`
+(default `/verify`) with a `returnTo` query parameter. Your app provides that page, for example with
 the auto-imported `<AuthboundVerificationWall />` or `useVerification()`. List
 pages that stay open in `publicRoutes`, or set `protectedRoutes` to protect only
-those. The module's own routes under `/api/authbound/` and Nuxt's build assets
-under `/_nuxt/` are always open. Set `middleware: false` to protect pages
-yourself.
+those. Every path under `/api/authbound/`, where the module adds its routes, and
+under `/_nuxt/`, Nuxt's build assets, stays open: do not put your own protected
+routes there. Set `middleware: false` to protect pages yourself.
 
 The module exposes the SDK verification and session routes under
 `/api/authbound`. After the browser observes a verified status, the session route
