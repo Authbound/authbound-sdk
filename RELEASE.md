@@ -173,9 +173,9 @@ skipped unless it runs on an `sdk-v*` tag and the repository variable
 ## Trusted Publishing Setup
 
 Trusted publishing is prepared but not switched on. Do this once, on the day of
-the first release that uses it: npm drops a new trusted publisher unless its
-first publish succeeds within two days, and you would have to add it again. After
-that first publish it does not expire.
+the first release that uses it: a new trusted publisher expires unless its first
+publish succeeds within two days, and you would have to delete it and add it
+again. After that first publish it does not expire.
 
 1. On GitHub, open **Settings** > **Environments** > **New environment**, name it
    `npm`, add the maintainers as **Required reviewers**, and under **Deployment
