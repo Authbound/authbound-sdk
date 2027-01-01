@@ -167,6 +167,9 @@ On customer-controlled deployments, `profile` sets the wallet profile of a polic
 
 ## Quick Start
 
+These steps are for Next.js. For the others, see [Express](#express) and
+[Hono](#hono).
+
 ### 1. Configure Authbound
 
 Create `authbound.config.ts`:
@@ -244,6 +247,76 @@ export default async function DashboardPage() {
   );
 }
 ```
+
+### Express
+
+```typescript
+import { createAuthboundRouter } from "@authbound/server/express";
+import express from "express";
+
+const app = express();
+
+// Keep the raw body, so the router can check webhook signatures.
+app.use(
+  express.json({
+    verify: (req, _res, buf) => {
+      (req as express.Request & { rawBody?: Buffer }).rawBody =
+        Buffer.from(buf);
+    },
+  })
+);
+
+app.use(
+  "/api/authbound",
+  createAuthboundRouter({
+    apiKey: process.env.AUTHBOUND_SECRET_KEY!,
+    apiUrl: process.env.AUTHBOUND_API_URL!,
+    publishableKey: process.env.AUTHBOUND_PUBLISHABLE_KEY!,
+    secret: process.env.AUTHBOUND_SESSION_SECRET!, // Min 32 characters
+    allowedPolicies: ["pol_age_over_18_eudi_v1"], // The policies your app verifies with
+    webhookSecret: process.env.AUTHBOUND_WEBHOOK_SECRET!,
+    routes: {
+      protected: [],
+      verify: "/verify",
+      callback: "/api/authbound/callback",
+    },
+  })
+);
+
+app.listen(3000);
+```
+
+### Hono
+
+```typescript
+import { createAuthboundApp } from "@authbound/server/hono";
+import { Hono } from "hono";
+
+const app = new Hono();
+
+app.route(
+  "/api/authbound",
+  createAuthboundApp({
+    apiKey: process.env.AUTHBOUND_SECRET_KEY!,
+    apiUrl: process.env.AUTHBOUND_API_URL!,
+    publishableKey: process.env.AUTHBOUND_PUBLISHABLE_KEY!,
+    secret: process.env.AUTHBOUND_SESSION_SECRET!, // Min 32 characters
+    allowedPolicies: ["pol_age_over_18_eudi_v1"], // The policies your app verifies with
+    webhookSecret: process.env.AUTHBOUND_WEBHOOK_SECRET!,
+    routes: {
+      protected: [],
+      verify: "/verify",
+      callback: "/api/authbound/callback",
+    },
+  })
+);
+
+export default app; // On Node.js: serve(app) from @hono/node-server
+```
+
+Both answer on `/api/authbound/verification` and `/api/authbound/session`, where
+`@authbound/react` and `@authbound/vue` look for them on the same origin. Send
+webhooks to `/api/authbound/callback`.
 
 ## Features
 
@@ -698,9 +771,8 @@ interface RoutesConfig {
 - Generate strong secrets (min 32 characters)
 - Use different secrets per environment
 
-```typescript
-secret: process.env.AUTHBOUND_SESSION_SECRET || generateSecret(),
-```
+Do not fall back to a random secret when the variable is missing. Every restart
+and every server instance would then refuse the sessions of the others.
 
 **❌ DON'T:**
 - Commit secrets to version control
@@ -872,14 +944,13 @@ export async function POST(request: NextRequest) {
 
 ```typescript
 onWebhook: async (event) => {
-  try {
-    await updateDatabase(event.data.object);
-  } catch (error) {
-    console.error("[Authbound] Webhook error:", error);
-    // Don't expose internal errors
-  }
+  await updateDatabase(event.data.object);
 },
 ```
+
+Let a webhook callback throw when it could not store the event. The handler then
+answers `500` without the details, and Authbound sends the event again. If you
+catch the error and return, the handler answers `200` and the event is lost.
 
 ## Advanced Usage
 
