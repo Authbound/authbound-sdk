@@ -1,10 +1,19 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  expectTypeOf,
+  it,
+  vi,
+} from "vitest";
 
 import {
   AuthboundClient,
   AuthboundClientError,
   createVerification,
   getVerificationStatus,
+  type SimulateVerificationOptions,
 } from "./client";
 
 const apiKey = `sk_test_${"x".repeat(32)}`;
@@ -542,6 +551,21 @@ describe("AuthboundClient verifications API", () => {
     );
     expect(init.method).toBe("POST");
     expect(JSON.parse(init.body)).toEqual(body);
+  });
+
+  it("accepts only the fields that go with a simulated outcome", () => {
+    expectTypeOf({
+      outcome: "verified" as const,
+      claims: { given_name: "Ada" },
+    }).toExtend<SimulateVerificationOptions>();
+    expectTypeOf({
+      outcome: "declined" as const,
+      claims: { given_name: "Ada" },
+    }).not.toExtend<SimulateVerificationOptions>();
+    expectTypeOf({
+      outcome: "verified" as const,
+      failureCode: "wallet_error" as const,
+    }).not.toExtend<SimulateVerificationOptions>();
   });
 
   it("lists, gets, cancels, and fetches signed results with secret-key endpoints", async () => {

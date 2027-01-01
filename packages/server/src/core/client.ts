@@ -914,7 +914,10 @@ export interface CancelVerificationOptions {
   idempotencyKey?: string;
 }
 
-/** How a simulated wallet ends a test verification. */
+/**
+ * How a simulated wallet ends a test verification. `declined` ends it as
+ * `failed` with `user_declined`.
+ */
 export type SimulateVerificationOptions =
   | {
       outcome: "verified";
@@ -923,10 +926,12 @@ export type SimulateVerificationOptions =
        * you leave out get a made-up value; `null` withholds one.
        */
       claims?: Record<string, unknown>;
+      failureCode?: never;
     }
-  | { outcome: "declined" | "expired" }
+  | { outcome: "declined" | "expired"; claims?: never; failureCode?: never }
   | {
       outcome: "failed";
+      claims?: never;
       /** `presentation_invalid` when absent. */
       failureCode?:
         | "presentation_invalid"
@@ -3025,9 +3030,8 @@ class TestVerificationsApi {
       `/v1/test-helpers/verifications/${encodePathSegment(verificationId)}/simulate`,
       {
         outcome: options.outcome,
-        claims: "claims" in options ? options.claims : undefined,
-        failure_code:
-          "failureCode" in options ? options.failureCode : undefined,
+        claims: options.claims,
+        failure_code: options.failureCode,
       }
     );
     return parseApiResponse(VerificationSchema, response, mapVerification);
