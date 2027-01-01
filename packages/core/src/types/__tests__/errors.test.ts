@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { AuthboundError } from "../errors";
+import { AuthboundError, ERROR_METADATA } from "../errors";
 
 describe("AuthboundError.fromResponse", () => {
   it("uses the error field as a message fallback", () => {
@@ -79,6 +79,17 @@ describe("AuthboundError.fromResponse", () => {
     );
     expect(error.hint).toBe(
       "Check your SDK session route origin/proxy configuration and allowed origins."
+    );
+  });
+});
+
+describe("documentation links", () => {
+  it("point to the one error page that the documentation has", () => {
+    const links = Object.values(ERROR_METADATA).map(({ docsPath }) => docsPath);
+
+    expect(new Set(links.filter(Boolean))).toEqual(new Set(["/errors"]));
+    expect(new AuthboundError("config_missing").docsUrl).toBe(
+      "https://docs.authbound.io/errors"
     );
   });
 });
