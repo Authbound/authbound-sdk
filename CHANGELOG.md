@@ -16,6 +16,9 @@ All customer-visible changes to the Authbound public SDK are recorded here.
   issuer, a URL or a message. It is absent when no reason is known.
   `getStatus`, `getResult` and webhooks do not include it. Earlier contract
   revisions never return it, so older SDK versions keep working unchanged.
+- `@authbound/vue` and `@authbound/nuxt`: `VerificationWall` without content
+  says that the person is verified, as the React wall does. It used to leave the
+  page blank after approval.
 
 ## 0.6.0 - 2026-12-24
 

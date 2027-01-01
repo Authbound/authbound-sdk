@@ -182,18 +182,22 @@ export const VerificationWall = defineComponent({
 
     return () => {
       // If verified, render children
-      if (isVerified.value) {
-        const defaultContent = slots.default?.();
-        if (defaultContent) {
-          return h(Fragment, normalizeSlot(defaultContent));
-        }
-        return null;
+      if (isVerified.value && slots.default) {
+        return h(Fragment, normalizeSlot(slots.default()));
       }
 
       // Determine content based on status
       let content: VNode[];
 
-      if (status.value === "idle") {
+      if (isVerified.value) {
+        content = [
+          h(VerificationStatus, {
+            status: "verified",
+            showDescription: true,
+            showTimer: false,
+          }),
+        ];
+      } else if (status.value === "idle") {
         // Idle state - show start button
         content = [
           renderHeader(),
