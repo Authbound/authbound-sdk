@@ -54,4 +54,25 @@ requests are always refused.
 
 SDK-managed sessions require the Web Locks API. Same-origin tabs serialize browser session mutations under a lock keyed by the resolved endpoint origin. For browsers or embedded webviews without `navigator.locks`, or when several origins share a parent-domain cookie, set `sessionMode: "manual"` and coordinate session creation on your server.
 
+## Webhooks
+
+The module receives webhooks at `POST /api/authbound/webhook` and checks their
+signature with `AUTHBOUND_WEBHOOK_SECRET`. Handle the events in a server plugin:
+
+```ts
+// server/plugins/authbound.ts
+export default defineNitroPlugin((nitroApp) => {
+  nitroApp.hooks.hook("authbound:webhook", async (event) => {
+    if (event.type === "verification.completed") {
+      await saveVerification(event.data.object.id); // your own function
+    }
+  });
+});
+```
+
+Authbound gets a `200` after your handler has finished. When the handler throws,
+the answer is `500` and Authbound sends the event again later, so the same event
+can arrive twice. While no plugin handles `authbound:webhook`, the answer is `503`
+with the code `WEBHOOK_NOT_HANDLED`, and the server log says so.
+
 Use `@authbound/vue` directly only when you are building a non-Nuxt Vue app.
