@@ -70,11 +70,7 @@ export async function readAgeCheck(
     case "verified":
       return { state: await readAgeOutcome(verificationId), customerUserRef };
     case "failed":
-      return {
-        state:
-          verification.failureCode === "user_declined" ? "declined" : "failed",
-        customerUserRef,
-      };
+      return { state: failedState(verification.failureCode), customerUserRef };
     case "expired":
     case "canceled":
       return { state: verification.status, customerUserRef };
@@ -84,9 +80,15 @@ export async function readAgeCheck(
 }
 
 /**
- * `verified` means AltID sent a valid answer, and "not over 18" is a valid
- * answer too. Only the signed claim value decides.
+ * The policy requires `age_over_18` to be true, so a visitor under 18 ends as
+ * `failed` with `policy_not_satisfied`, not as `verified`.
  */
+function failedState(failureCode: string | undefined): AgeCheckState {
+  if (failureCode === "policy_not_satisfied") return "not_over_18";
+  return failureCode === "user_declined" ? "declined" : "failed";
+}
+
+/** Grants access only on the signed claim value, never on the status alone. */
 async function readAgeOutcome(verificationId: string): Promise<AgeCheckState> {
   const result = await authbound().verifications.getResult(verificationId);
   if (result.status !== "verified" || !result.claims || !result.claimsSalt) {
@@ -116,9 +118,7 @@ async function readAgeOutcome(verificationId: string): Promise<AgeCheckState> {
   const ageProof = result.claims["eu.europa.ec.av.1"] as
     | Record<string, unknown>
     | undefined;
-  if (ageProof?.age_over_18 === true) return "over_18";
-  if (ageProof?.age_over_18 === false) return "not_over_18";
-  return "result_invalid";
+  return ageProof?.age_over_18 === true ? "over_18" : "result_invalid";
 }
 
 export async function cancelAgeCheck(verificationId: string): Promise<void> {
