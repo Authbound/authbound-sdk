@@ -202,7 +202,7 @@ export const VerificationWall = defineComponent({
             {
               class: "ab-wall__button ab-wall__button--primary",
               style: buttonStyle.value,
-              onClick: startVerification,
+              onClick: () => startVerification().catch(() => undefined),
               type: "button",
             },
             props.startButtonText
@@ -226,7 +226,7 @@ export const VerificationWall = defineComponent({
               {
                 class: "ab-wall__button ab-wall__button--primary",
                 style: buttonStyle.value,
-                onClick: retry,
+                onClick: () => retry().catch(() => undefined),
                 type: "button",
               },
               props.retryButtonText

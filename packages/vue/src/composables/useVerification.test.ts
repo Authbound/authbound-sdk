@@ -3,6 +3,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createApp, defineComponent, h, nextTick, onMounted, ref } from "vue";
 import { DeepLinkButton } from "../components/DeepLinkButton";
+import { VerificationWall } from "../components/VerificationWall";
 import { AuthboundPlugin } from "../plugin";
 import { useVerification } from "./useVerification";
 
@@ -97,6 +98,45 @@ const EudiProviderOptionsVerification = defineComponent({
 });
 
 describe("useVerification", () => {
+  it("reports a failed start once, and never as an unhandled rejection", async () => {
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.resolve(
+          Response.json(
+            { code: "rate_limited", error: "Busy" },
+            { status: 429 }
+          )
+        )
+      )
+    );
+    const onFailed = vi.fn();
+    const errorHandler = vi.fn();
+    const host = document.createElement("div");
+    const app = createApp(VerificationWall, { onFailed });
+    app.config.errorHandler = errorHandler;
+    app.use(AuthboundPlugin, {
+      publishableKey: "pk_test_1234567890" as never,
+      policyId: "pol_age_over_18_authbound_v1" as never,
+      gatewayUrl: "https://api.authbound.test",
+      sessionMode: "manual",
+    });
+    app.mount(host);
+    await waitForExpectation(() => expect(onFailed).toHaveBeenCalledTimes(1));
+
+    host.querySelector("button")?.click();
+    await waitForExpectation(() => expect(onFailed).toHaveBeenCalledTimes(2));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(unhandled).not.toHaveBeenCalled();
+    expect(errorHandler).not.toHaveBeenCalled();
+    process.off("unhandledRejection", unhandled);
+    app.unmount();
+    vi.unstubAllGlobals();
+  });
+
   it("preserves request_blob handoff kind for custom deep-link UI", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
