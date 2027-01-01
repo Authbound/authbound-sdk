@@ -3,7 +3,7 @@ import {
   AUTHBOUND_CONTRACT_REVISION,
 } from "@authbound/core";
 import { generateWebhookSignature } from "@authbound/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const runtimeConfig = vi.hoisted(() => ({
   current: {
@@ -61,6 +61,10 @@ const unknownTypeEvent = {
 };
 
 describe("Nuxt webhook route", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   beforeEach(() => {
     runtimeConfig.current = {
       authbound: { webhookSecret },
@@ -69,6 +73,15 @@ describe("Nuxt webhook route", () => {
   });
 
   it("acknowledges a signed, well-formed event of an unknown type", async () => {
+    await expect(postWebhook(unknownTypeEvent)).resolves.toEqual({
+      received: true,
+    });
+  });
+
+  it("falls back to AUTHBOUND_WEBHOOK_SECRET when the runtime config value is empty", async () => {
+    runtimeConfig.current.authbound = { webhookSecret: "" };
+    vi.stubEnv("AUTHBOUND_WEBHOOK_SECRET", webhookSecret);
+
     await expect(postWebhook(unknownTypeEvent)).resolves.toEqual({
       received: true,
     });

@@ -48,7 +48,7 @@ AUTHBOUND_SECRET_KEY=sk_test_... AUTHBOUND_API_URL=https://... pnpm dev
 
 Open `http://localhost:3000`, click **Create wallet offer**, and the server will:
 
-1. Reuse an `Employee Badge` published definition, publish only its own known draft, or create the complete definition when it is not found.
+1. Reuse its published `Employee Badge` definition, or create it when it is not found.
 2. Map a sample employee record into credential claims.
 3. Call `authbound.openId4Vc.issuance.createOffer`.
 4. Return the `offerUri` for QR-code or wallet-link handoff.
@@ -59,7 +59,7 @@ Open `http://localhost:3000`, click **Create wallet offer**, and the server will
 
 ## Issue A Credential Offer
 
-Credential definitions are Authbound's issuer templates. List them for discovery and inspection, select a published definition, create an OpenID4VCI offer, render the returned `offerUri` as a QR code, then poll the issuance session until the wallet redeems it. Listing drafts does not authorize publishing them.
+Credential definitions are Authbound's issuer templates. List them, select a published definition, create an OpenID4VCI offer, render the returned `offerUri` as a QR code, then poll the issuance session until the wallet redeems it.
 
 ```ts
 const definitions = await authbound.issuer.credentialDefinitions.list();
@@ -103,7 +103,7 @@ console.log(latest.status);
 
 Use this shape when adding issuance to an existing website:
 
-1. Create a project-scoped published credential definition during setup, or intentionally stage one with `authbound.issuer.credentialDefinitions.createDraft()` then `authbound.issuer.credentialDefinitions.publish()`.
+1. Create a project-scoped credential definition during setup. Creating it publishes it.
 2. Map your business JSON into credential claims.
 3. Call `openId4Vc.issuance.createOffer`.
 4. Return `offer.offerUri` to the browser and render it as a QR code or wallet link.
@@ -112,14 +112,11 @@ Use this shape when adding issuance to an existing website:
 ```ts
 const definition = await authbound.issuer.credentialDefinitions.create({
   credentialDefinitionId: "pension_credential_v1",
-  vct: "urn:vc:authbound:pension:1.0",
-  format: "dc+sd-jwt",
-  title: "Pension Credential",
-  aliases: ["pension"],
+  display: [{ locale: "en", name: "Pension Credential" }],
   claims: [
-    { path: ["Person", "given_name"], mandatory: true, displayName: "Given Name" },
-    { path: ["Person", "family_name"], mandatory: true, displayName: "Family Name" },
-    { path: ["Pension", "startDate"], mandatory: true, displayName: "Start Date" },
+    { path: ["Person", "given_name"], mandatory: true },
+    { path: ["Person", "family_name"], mandatory: true },
+    { path: ["Pension", "startDate"], type: "date", mandatory: true },
   ],
   metadata: {
     source: "issuer-agent-demo",
@@ -156,47 +153,29 @@ const offer = await authbound.openId4Vc.issuance.createOffer({
 return offer.offerUri;
 ```
 
-Offer `metadata` is accepted by the hosted gateway only. Customer-controlled deployments reject it. `metadata` is authenticated management metadata, not wallet-discoverable issuer or credential metadata. Keep secrets and personal data in issuance `claims` or private application storage, not in definition titles, aliases, labels, rendering, or metadata. `rendering` supports only six-digit colors and Authbound-owned presets, not arbitrary SVG, HTML, CSS, or customer templates.
+Offers take no `metadata`. Definition `metadata` is management data that wallets never see. Keep secrets and personal data in issuance `claims` or private application storage, not in display names, claim labels, aliases or metadata.
 
-`authbound.issuer.credentialDefinitions.create()` creates and returns a published definition. Use `authbound.issuer.credentialDefinitions.createDraft()` followed by `authbound.issuer.credentialDefinitions.publish()` only when you intentionally stage a definition.
+`authbound.issuer.credentialDefinitions.create()` with `display` creates and returns a published definition. Without a `vct`, the definition gets a URL under your project's issuer.
 
 Use the published definition’s `credentialDefinitionId` to create an offer.
 
 ## Manage Credential Definitions
 
-Project definitions are scoped to the API key's project and environment. Use `authbound.issuer.credentialDefinitions.list({ lifecycleStatus: "draft" })` only to discover and inspect drafts; never bulk-publish the result. A runnable service may publish only a known owned draft whose complete definition it controls.
+Project definitions are scoped to the API key's project and environment, and are `published` or `archived`; there are no drafts. `update()` writes a new published version:
 
 ```ts
-const draft = await authbound.issuer.credentialDefinitions.createDraft({
-  credentialDefinitionId: "pension_credential_v2",
-  vct: "urn:vc:authbound:pension:2.0",
-  format: "dc+sd-jwt",
-  title: "Pension Credential v2",
-  aliases: ["pension"],
-  claims: [
-    { path: ["Person", "given_name"], mandatory: true, displayName: "Given Name" },
-    { path: ["Person", "family_name"], mandatory: true, displayName: "Family Name" },
-    { path: ["Pension", "startDate"], mandatory: true, displayName: "Start Date" },
-  ],
+await authbound.issuer.credentialDefinitions.update("pension_credential_v1", {
+  display: [{ locale: "en", name: "Pension Credential" }],
 });
-
-await authbound.issuer.credentialDefinitions.update(draft.credentialDefinitionId, {
-  title: "Pension Credential v2",
-});
-
-const published = await authbound.issuer.credentialDefinitions.publish(
-  draft.credentialDefinitionId,
-  { idempotencyKey: "publish:pension_credential_v2:v1" }
-);
 ```
 
-Published definitions are immutable. To change one, create a new credential-definition ID and VCT version; do not update the published definition. Archive a definition only when it should no longer be used:
+Archive a definition only when it should no longer be used:
 
 ```ts
-await authbound.issuer.credentialDefinitions.archive(
-  published.credentialDefinitionId
-);
+await authbound.issuer.credentialDefinitions.archive("pension_credential_v1");
 ```
+
+`createDraft()` and `publish()` are deprecated: the API refuses them. They will be removed in a future minor release.
 
 ## Manage Issuance Offers
 
@@ -237,9 +216,9 @@ Create verifications through `authbound.verifications`. Public metadata is retur
 
 ```ts
 const verification = await authbound.verifications.create({
-  policyId: "pol_authbound_pension_v1",
+  policyId: "pol_age_over_18_eudi_v1",
   customerUserRef: "user_123",
-  metadata: { demo: "pension" },
+  metadata: { demo: "age-gate" },
   provider: "eudi",
   idempotencyKey: "verify_user_123",
 });

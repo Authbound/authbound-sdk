@@ -1,55 +1,104 @@
-import { isDeepStrictEqual } from "node:util";
 import type {
   AuthboundClient,
-  CreateCredentialDefinitionOptions,
-  CredentialDefinition,
+  CreateCoreCredentialDefinitionOptions,
 } from "@authbound/server";
 import { AuthboundClientError } from "@authbound/server";
 import type { PensionCredentialFixture } from "./utils.ts";
 
+// No vct: Authbound gives the definition one under the project's issuer URL.
+// The fixtures hold birth_date, startDate and endDate as calendar dates and
+// provisional as a boolean, so the claims are typed to match.
 function pensionCredentialDefinitionPayload(
   credentialDefinitionId: string
-): CreateCredentialDefinitionOptions {
+): CreateCoreCredentialDefinitionOptions {
   return {
     credentialDefinitionId,
-    vct: "urn:vc:authbound:pension:1.0",
-    format: "dc+sd-jwt",
-    title: "Pension Credential",
-    aliases: ["pension"],
+    display: [
+      { locale: "en", name: "Pension Credential" },
+      { locale: "fi", name: "Eläkeläistodiste" },
+    ],
     claims: [
       {
         path: ["Person", "given_name"],
+        type: "string",
         mandatory: true,
-        displayName: "Given Name",
+        display: [
+          { locale: "en", name: "Given name" },
+          { locale: "fi", name: "Etunimi" },
+        ],
       },
       {
         path: ["Person", "family_name"],
+        type: "string",
         mandatory: true,
-        displayName: "Family Name",
+        display: [
+          { locale: "en", name: "Family name" },
+          { locale: "fi", name: "Sukunimi" },
+        ],
       },
       {
         path: ["Person", "birth_date"],
+        type: "date",
         mandatory: true,
-        displayName: "Birth Date",
+        display: [
+          { locale: "en", name: "Birth date" },
+          { locale: "fi", name: "Syntymäaika" },
+        ],
       },
       {
         path: ["Person", "personal_administrative_number"],
+        type: "string",
         mandatory: true,
-        displayName: "Person Identifier",
+        display: [
+          { locale: "en", name: "Person identifier" },
+          { locale: "fi", name: "Henkilötunnus" },
+        ],
       },
       {
         path: ["Pension", "typeCode"],
+        type: "string",
         mandatory: true,
-        displayName: "Type Code",
+        display: [
+          { locale: "en", name: "Type code" },
+          { locale: "fi", name: "Eläkkeen koodi" },
+        ],
       },
-      { path: ["Pension", "typeName"], mandatory: true, displayName: "Type" },
+      {
+        path: ["Pension", "typeName"],
+        type: "string",
+        mandatory: true,
+        display: [
+          { locale: "en", name: "Type" },
+          { locale: "fi", name: "Eläkelaji" },
+        ],
+      },
       {
         path: ["Pension", "startDate"],
+        type: "date",
         mandatory: true,
-        displayName: "Start Date",
+        display: [
+          { locale: "en", name: "Start date" },
+          { locale: "fi", name: "Alkamispäivä" },
+        ],
       },
-      { path: ["Pension", "endDate"], displayName: "End Date" },
-      { path: ["Pension", "provisional"], displayName: "Provisional" },
+      {
+        path: ["Pension", "endDate"],
+        type: "date",
+        mandatory: false,
+        display: [
+          { locale: "en", name: "End date" },
+          { locale: "fi", name: "Päättymispäivä" },
+        ],
+      },
+      {
+        path: ["Pension", "provisional"],
+        type: "boolean",
+        mandatory: false,
+        display: [
+          { locale: "en", name: "Provisional" },
+          { locale: "fi", name: "Väliaikainen" },
+        ],
+      },
     ],
   };
 }
@@ -65,76 +114,16 @@ function isCredentialDefinitionNotFound(error: unknown): boolean {
   );
 }
 
-function normalizeClaims(claims: CreateCredentialDefinitionOptions["claims"]) {
-  return claims.map((claim) => ({
-    name: claim.path.join("."),
-    path: claim.path,
-    mandatory: claim.mandatory ?? false,
-    displayName: claim.displayName ?? claim.path.at(-1) ?? claim.path.join("."),
-  }));
-}
-
-function walletFacingDefinition(definition: CredentialDefinition) {
-  return {
-    credentialDefinitionId: definition.credentialDefinitionId,
-    vct: definition.vct,
-    format: definition.format,
-    title: definition.title,
-    aliases: definition.aliases,
-    claims: definition.claims,
-    rendering: definition.rendering,
-  };
-}
-
-function expectedWalletFacingDefinition(
-  input: CreateCredentialDefinitionOptions
-) {
-  return {
-    credentialDefinitionId: input.credentialDefinitionId,
-    vct: input.vct,
-    format: input.format,
-    title: input.title,
-    aliases: input.aliases ?? [],
-    claims: normalizeClaims(input.claims),
-    rendering: input.rendering,
-  };
-}
-
-function assertMatchingOwnedDraft(
-  definition: CredentialDefinition,
-  expected: CreateCredentialDefinitionOptions
-) {
-  if (
-    !isDeepStrictEqual(
-      walletFacingDefinition(definition),
-      expectedWalletFacingDefinition(expected)
-    )
-  ) {
-    throw new Error(
-      "Credential definition draft does not match this example's expected wallet-facing definition. Inspect the draft and update it before publishing; this example will not overwrite it automatically."
-    );
-  }
-}
-
 export async function createPensionCredentialDefinition(
   authboundClient: AuthboundClient,
   credentialDefinitionId: string
 ) {
-  const expected = pensionCredentialDefinitionPayload(credentialDefinitionId);
-
   try {
     const definition = await authboundClient.issuer.credentialDefinitions.get(
       credentialDefinitionId
     );
     if (definition.lifecycleStatus === "published") {
       return definition;
-    }
-    if (definition.lifecycleStatus === "draft") {
-      assertMatchingOwnedDraft(definition, expected);
-      return authboundClient.issuer.credentialDefinitions.publish(
-        credentialDefinitionId,
-        { idempotencyKey: `publish:${credentialDefinitionId}:v1` }
-      );
     }
     if (definition.lifecycleStatus === "archived") {
       throw new Error(
@@ -148,10 +137,10 @@ export async function createPensionCredentialDefinition(
     if (!isCredentialDefinitionNotFound(error)) {
       throw error;
     }
-    return authboundClient.issuer.credentialDefinitions.create({
-      ...expected,
-      idempotencyKey: `create:${credentialDefinitionId}:v1`,
-    });
+    // Creating a definition with display publishes it.
+    return authboundClient.issuer.credentialDefinitions.create(
+      pensionCredentialDefinitionPayload(credentialDefinitionId)
+    );
   }
 }
 
