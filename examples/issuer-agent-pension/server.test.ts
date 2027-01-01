@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterEach, describe, it, mock } from "node:test";
+import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import type {
   ApiVerificationStatus,
   AuthboundClient,
@@ -413,8 +413,13 @@ function createMockClient(options: {
 }
 
 describe("issuer-agent-pension example", () => {
+  beforeEach(() => {
+    process.env.AUTHBOUND_PENSION_POLICY_ID = "pol_pension_test_v1";
+  });
+
   afterEach(() => {
     mock.restoreAll();
+    delete process.env.AUTHBOUND_PENSION_POLICY_ID;
     delete process.env.AUTHBOUND_API_URL;
     delete process.env.AUTHBOUND_SECRET_KEY;
     delete process.env.AUTHBOUND_PUBLISHABLE_KEY;
@@ -698,7 +703,7 @@ describe("issuer-agent-pension example", () => {
             object: "verification",
             id: "vrf_test",
             status: "created",
-            policy_id: "pol_authbound_pension_v1",
+            policy_id: "pol_pension_test_v1",
             env_mode: "test",
             created_at: "2026-01-01T00:00:00.000Z",
             expires_at: "2999-01-01T00:00:00.000Z",
@@ -827,6 +832,27 @@ describe("issuer-agent-pension example", () => {
       assert.equal(offerResponse.status, 201);
       assert.equal(verificationResponse.status, 201);
     });
+    const [request] = create.calls[0] as unknown as [{ policyId: string }];
+    assert.equal(request.policyId, "pol_pension_test_v1");
+  });
+
+  it("names the missing setting when no verification policy is configured", async () => {
+    delete process.env.AUTHBOUND_PENSION_POLICY_ID;
+    const create = mockFunction(async () => verification());
+    const app = createApp({
+      createClient: () => createMockClient({ verifications: { create } }),
+    });
+
+    await withAppServer(app, async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/verify`, { method: "POST" });
+
+      assert.equal(response.status, 500);
+      assert.match(
+        ((await response.json()) as { error: string }).error,
+        /^AUTHBOUND_PENSION_POLICY_ID is required/
+      );
+    });
+    assert.equal(create.calls.length, 0);
   });
 
   it("does not encode a hosted verification URL as a wallet QR code", async () => {
