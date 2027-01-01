@@ -97,6 +97,12 @@ value that is not an absolute http(s) URL), and `502` with
 
 SDK-managed sessions require the Web Locks API. Same-origin tabs serialize browser session mutations under a lock keyed by the resolved endpoint origin. For browsers or embedded webviews without `navigator.locks`, or when several origins share a parent-domain cookie, set `sessionMode="manual"` and coordinate session creation on your server.
 
+When the page opens, it asks your server for the session of an earlier
+verification (`GET /api/authbound/status`, beside your session endpoint). A person
+who still has one for the same policy sees the verified state at once, and
+`onVerified` is called. Nothing new is started. The catch-all route above
+answers it.
+
 The session route accepts a browser request that carries a valid `Origin` and
 `Sec-Fetch-Site: same-origin`, so an app served over HTTPS behind a proxy or
 container URL needs no extra setting in current browsers. A request without

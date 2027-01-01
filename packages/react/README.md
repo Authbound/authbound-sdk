@@ -34,4 +34,10 @@ Requires React and React DOM 18.3 through 19.x. Mount the standard `@authbound/s
 
 The default `sessionMode="sdk"` requires the Web Locks API. Same-origin tabs serialize browser session mutations under a lock keyed by the resolved endpoint origin. For browsers or embedded webviews without `navigator.locks`, or when several origins share a parent-domain cookie, use `sessionMode="manual"` and coordinate session creation on your server.
 
+When the page opens, it asks your server for the session of an earlier
+verification (`GET /api/authbound/status`, beside your session endpoint). A person
+who still has one for the same policy sees the verified state at once, and
+`onVerified` is called. Nothing new is started. The handlers of `@authbound/server`
+for Next.js, Express and Hono have this route.
+
 For Next.js applications, prefer `@authbound/nextjs`.

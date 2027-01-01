@@ -1,3 +1,7 @@
+import {
+  type BrowserSession,
+  mayResumeSession,
+} from "../client/browser-session";
 import type { ClientToken, PolicyId, VerificationId } from "../types/branded";
 import { AuthboundError, type AuthboundErrorCode } from "../types/errors";
 import type {
@@ -47,6 +51,7 @@ export interface BrowserVerificationFlowClient {
     verificationId: VerificationId,
     clientToken: ClientToken
   ) => Promise<unknown>;
+  getSession?: () => Promise<BrowserSession | null>;
   getDeepLink: (authorizationRequestUrl: string) => string;
   log: (...args: unknown[]) => void;
 }
@@ -61,6 +66,17 @@ export interface BrowserVerificationFlowOptions {
 export interface BrowserVerificationFlowController {
   getState: () => BrowserVerificationFlowState;
   start: (options?: BrowserVerificationFlowStartOptions) => Promise<void>;
+  /**
+   * Show the person as verified when the app's server still has a session for
+   * the same policy, and for `customerUserRef` when it is given. Call it when
+   * the page opens, before an automatic start. Resolves to whether it did.
+   */
+  resume: (
+    options?: Pick<
+      BrowserVerificationFlowStartOptions,
+      "policyId" | "customerUserRef"
+    >
+  ) => Promise<boolean>;
   reset: () => void;
   dispose: () => void;
 }
@@ -171,6 +187,8 @@ export function createBrowserVerificationFlow(
   let activeStart: Promise<void> | null = null;
   let activeStartOptions: BrowserVerificationFlowStartOptions | null = null;
   const finalizedVerificationIds = new Set<string>();
+  // Asked once: after a start or a reset, the person is past that session.
+  let earlierSession: Promise<BrowserSession | null> | null = null;
 
   function emit(nextState: BrowserVerificationFlowState): void {
     state = nextState;
@@ -332,6 +350,7 @@ export function createBrowserVerificationFlow(
 
   function reset(): void {
     operationRevision += 1;
+    earlierSession = Promise.resolve(null);
     activeStart = null;
     activeStartOptions = null;
     cleanup();
@@ -343,6 +362,7 @@ export function createBrowserVerificationFlow(
     startOptions: BrowserVerificationFlowStartOptions
   ): Promise<void> {
     operationRevision += 1;
+    earlierSession = Promise.resolve(null);
     const revision = operationRevision;
     cleanup();
 
@@ -449,9 +469,43 @@ export function createBrowserVerificationFlow(
     }
   }
 
+  async function resume({
+    policyId = options.policyId,
+    customerUserRef,
+  }: Pick<
+    BrowserVerificationFlowStartOptions,
+    "policyId" | "customerUserRef"
+  > = {}): Promise<boolean> {
+    if (sessionMode === "manual" || !client.getSession) {
+      return false;
+    }
+    const revision = operationRevision;
+    earlierSession ??= client.getSession();
+    const session = await earlierSession;
+    if (!active || revision !== operationRevision) {
+      return false;
+    }
+    if (
+      !session ||
+      session.policyId === undefined ||
+      session.policyId !== policyId ||
+      (customerUserRef !== undefined && session.userRef !== customerUserRef)
+    ) {
+      return false;
+    }
+    if (state.status === "idle") {
+      if (!mayResumeSession(session.verificationId)) {
+        return false;
+      }
+      emit({ status: "verified", verificationId: session.verificationId });
+    }
+    return true;
+  }
+
   return {
     getState: () => state,
     start,
+    resume,
     reset,
     dispose: () => {
       operationRevision += 1;

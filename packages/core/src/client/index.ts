@@ -2,6 +2,7 @@
  * Client exports.
  */
 
+export type { BrowserSession } from "./browser-session";
 export {
   type AuthboundClientConfig,
   DEFAULT_CONFIG,

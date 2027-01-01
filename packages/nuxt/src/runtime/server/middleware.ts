@@ -45,7 +45,7 @@ const DEFAULT_PUBLIC_PATHS = ["/_nuxt/*", "/favicon.ico", "/__nuxt_error"];
  */
 const MODULE_ROUTES: Record<string, RegExp | undefined> = {
   POST: /^\/api\/authbound\/(?:verification|session|webhook|stations\/[^/]+\/entry)$/,
-  GET: /^\/api\/authbound\/stations\/[^/]+\/(?:(?:display|operator)(?:\/events\/sse)?|verifications\/[^/]+\/disclosure)$/,
+  GET: /^\/api\/authbound\/(?:status|stations\/[^/]+\/(?:(?:display|operator)(?:\/events\/sse)?|verifications\/[^/]+\/disclosure))$/,
 };
 
 const DEFAULT_COOKIE_NAME = "__authbound";

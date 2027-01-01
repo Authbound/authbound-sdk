@@ -331,6 +331,12 @@ export default defineNuxtModule<ModuleOptions>({
     });
 
     addServerHandler({
+      route: "/api/authbound/status",
+      method: "get",
+      handler: resolver.resolve("./runtime/server/api/status"),
+    });
+
+    addServerHandler({
       route: "/api/authbound/stations/:stationId/entry",
       method: "post",
       handler: resolver.resolve("./runtime/server/api/station-entry"),

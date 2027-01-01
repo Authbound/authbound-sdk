@@ -119,6 +119,15 @@ export interface AuthboundContextValue {
     provider?: ProviderPreference;
   }) => Promise<void>;
 
+  /**
+   * Show the person as verified when your server still has a session for the
+   * policy. Resolves to whether it did.
+   */
+  resumeSession: (options?: {
+    policyId?: PolicyId;
+    customerUserRef?: string;
+  }) => Promise<boolean>;
+
   /** Reset current verification */
   resetVerification: () => void;
 
@@ -349,6 +358,13 @@ export function AuthboundProvider({
     flow.reset();
   }, [flow]);
 
+  // Show an earlier session
+  const resumeSession = useCallback(
+    (options?: { policyId?: PolicyId; customerUserRef?: string }) =>
+      flow.resume(options),
+    [flow]
+  );
+
   // Start verification
   const startVerification = useCallback(
     async (options?: {
@@ -395,6 +411,7 @@ export function AuthboundProvider({
       appearance,
       policyId,
       startVerification,
+      resumeSession,
       resetVerification,
       updateVerification,
     }),
@@ -405,6 +422,7 @@ export function AuthboundProvider({
       appearance,
       policyId,
       startVerification,
+      resumeSession,
       resetVerification,
       updateVerification,
     ]
