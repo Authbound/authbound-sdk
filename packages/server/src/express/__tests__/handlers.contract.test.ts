@@ -249,7 +249,7 @@ describe("Express Authbound router contract", () => {
         deepLink:
           "eudi-openid4vp://?client_id=https%3A%2F%2Feudi-verifier.authbound.test&request_uri=https%3A%2F%2Feudi-verifier.authbound.test%2Fwallet%2Frequest.jwt%2Fabc",
       });
-      expect(pendingCookie).toContain("__authbound_pending=");
+      expect(pendingCookie).toContain("__authbound_pending_vrf_test123=");
 
       const sessionResponse = await requestJson(
         `${origin}/api/authbound/session`,
@@ -275,7 +275,7 @@ describe("Express Authbound router contract", () => {
       });
       const sessionCookie = getSetCookie(sessionResponse.headers);
       expect(sessionCookie).toContain("__authbound=");
-      expect(sessionCookie).toContain("__authbound_pending=;");
+      expect(sessionCookie).toContain("__authbound_pending_vrf_test123=;");
       expect(fetchMock.mock.calls[1]?.[1]).toEqual(
         expect.objectContaining({
           headers: expect.objectContaining({

@@ -5,9 +5,17 @@ import {
   type HandlerKernelErrorBody,
   type HandlerKernelResponse,
   mapHandlerKernelException,
+  pendingCookieName,
+  pendingCookiesToClear,
   resolveApiUrl,
 } from "@authbound/server";
-import { createError, deleteCookie, type H3Event, setCookie } from "h3";
+import {
+  createError,
+  deleteCookie,
+  getHeader,
+  type H3Event,
+  setCookie,
+} from "h3";
 
 /**
  * The Authbound API host the secret key belongs to: the module's `apiUrl`
@@ -47,10 +55,6 @@ export function apiHostError(error: unknown): unknown {
     default:
       return error;
   }
-}
-
-export function getPendingCookieName(cookieName: string): string {
-  return `${cookieName}_pending`;
 }
 
 export async function applyNuxtCookieEffects(
@@ -110,7 +114,11 @@ export async function applyNuxtCookieEffects(
       expiresIn: maxAge,
     });
 
-    setCookie(event, getPendingCookieName(options.cookieName), token, {
+    const name = pendingCookieName(
+      options.cookieName,
+      effects.setPendingVerification.verificationId
+    );
+    setCookie(event, name, token, {
       httpOnly: true,
       maxAge,
       path: "/",
@@ -119,8 +127,12 @@ export async function applyNuxtCookieEffects(
     });
   }
 
-  if (effects.clearPendingVerification) {
-    deleteCookie(event, getPendingCookieName(options.cookieName), {
+  for (const name of pendingCookiesToClear(
+    options.cookieName,
+    getHeader(event, "cookie"),
+    effects
+  )) {
+    deleteCookie(event, name, {
       httpOnly: true,
       path: "/",
       sameSite: "lax",

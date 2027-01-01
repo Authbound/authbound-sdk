@@ -157,7 +157,7 @@ describe("Hono Authbound app contract", () => {
       deepLink:
         "eudi-openid4vp://?client_id=https%3A%2F%2Feudi-verifier.authbound.test&request_uri=https%3A%2F%2Feudi-verifier.authbound.test%2Fwallet%2Frequest.jwt%2Fabc",
     });
-    expect(pendingCookie).toContain("__authbound_pending=");
+    expect(pendingCookie).toContain("__authbound_pending_vrf_test123=");
 
     const sessionResponse = await app.request(
       "http://app.example.com/session",
@@ -184,7 +184,7 @@ describe("Hono Authbound app contract", () => {
     });
     expect(sessionResponse.headers.get("set-cookie")).toContain("__authbound=");
     expect(sessionResponse.headers.get("set-cookie")).toContain(
-      "__authbound_pending=;"
+      "__authbound_pending_vrf_test123=;"
     );
     expect(fetchMock.mock.calls[1]?.[1]).toEqual(
       expect.objectContaining({

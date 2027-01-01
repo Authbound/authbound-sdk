@@ -749,6 +749,9 @@ The SDK uses secure defaults, but ensure:
   the resolved endpoint origin. If sibling origins intentionally
   share a parent-domain cookie, use `sessionMode: "manual"` and coordinate
   session mutations on your server.
+- **Open verifications** each have their own cookie for up to 10 minutes,
+  `__authbound_pending_<verificationId>`, so several tabs can verify at the same
+  time. A browser keeps the newest five.
 
 ### 4. Rate Limiting
 

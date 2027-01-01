@@ -222,6 +222,12 @@ export {
   signOutHandlerKernel,
 } from "./core/handler-kernel";
 export {
+  findPendingCookie,
+  type PendingCookieEffects,
+  pendingCookieName,
+  pendingCookiesToClear,
+} from "./core/pending-cookies";
+export {
   type ResultTokenFailureReason,
   type ResultTokenPayload,
   ResultTokenVerificationError,

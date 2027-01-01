@@ -195,7 +195,7 @@ describe("Nuxt verification route", () => {
       })
     );
     expect(event.node.res.getHeader("set-cookie")).toContain(
-      "__authbound_pending="
+      "__authbound_pending_vrf_test123="
     );
   });
 

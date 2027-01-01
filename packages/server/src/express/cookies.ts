@@ -14,6 +14,7 @@ import type {
   Response,
 } from "express";
 import { createToken, getVerificationFromToken } from "../core/jwt";
+import { findPendingCookie, pendingCookieName } from "../core/pending-cookies";
 import type {
   AuthboundConfig,
   AuthboundVerificationContext,
@@ -29,10 +30,6 @@ import { getDefaultCookieOptions } from "../core/types";
  */
 export function getCookieName(config: AuthboundConfig): string {
   return config.cookie?.name ?? getDefaultCookieOptions().name;
-}
-
-export function getPendingCookieName(config: AuthboundConfig): string {
-  return `${getCookieName(config)}_pending`;
 }
 
 // ============================================================================
@@ -107,9 +104,11 @@ export async function getPendingVerificationFromCookie(
   req: Request,
   config: AuthboundConfig
 ): Promise<AuthboundVerificationContext | null> {
-  const token =
-    req.cookies?.[getPendingCookieName(config)] ??
-    getCookieHeaderValue(req, getPendingCookieName(config));
+  const token = findPendingCookie(
+    getCookieName(config),
+    req.body,
+    (name) => req.cookies?.[name] ?? getCookieHeaderValue(req, name)
+  );
   if (!token) return null;
 
   return getVerificationFromToken(token, config.secret);
@@ -169,7 +168,12 @@ export async function setPendingVerificationCookie(
     expiresIn: maxAge,
   });
 
-  res.cookie(getPendingCookieName(config), token, {
+  const cookieName = pendingCookieName(
+    getCookieName(config),
+    sessionData.verificationId
+  );
+
+  res.cookie(cookieName, token, {
     ...buildCookieOptions(config),
     maxAge: maxAge * 1000,
     httpOnly: true,
@@ -197,11 +201,12 @@ export function clearVerificationCookie(
 
 export function clearPendingVerificationCookie(
   res: Response,
-  config: AuthboundConfig
+  config: AuthboundConfig,
+  cookieName: string
 ): void {
   const cookieOptions = buildCookieOptions(config);
 
-  res.clearCookie(getPendingCookieName(config), {
+  res.clearCookie(cookieName, {
     path: cookieOptions.path,
     domain: cookieOptions.domain,
     secure: cookieOptions.secure,

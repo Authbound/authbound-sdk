@@ -298,7 +298,7 @@ describe("Next.js server debug logging", () => {
     );
     const pendingCookie = createResponse.headers.get("set-cookie");
 
-    if (!pendingCookie?.includes("__authbound_pending=")) {
+    if (!pendingCookie?.includes("__authbound_pending_")) {
       throw new Error("Pending verification cookie was not set");
     }
 
@@ -1042,7 +1042,7 @@ describe("Next.js server debug logging", () => {
       );
       const pendingCookie = createResponse.headers.get("set-cookie");
 
-      expect(pendingCookie).toContain("__authbound_pending=");
+      expect(pendingCookie).toContain("__authbound_pending_vrf_123=");
 
       const handler = createSessionRoute({
         gatewayUrl: "https://api.authbound.io",
@@ -1074,7 +1074,7 @@ describe("Next.js server debug logging", () => {
       });
       expect(response.headers.get("set-cookie")).toContain("__authbound=");
       expect(response.headers.get("set-cookie")).toContain(
-        "__authbound_pending=;"
+        "__authbound_pending_vrf_123=;"
       );
       expect(global.fetch).toHaveBeenCalledWith(
         "https://api.authbound.io/v1/verifications/vrf_123/result",

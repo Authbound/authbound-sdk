@@ -36,6 +36,7 @@ import {
   processWebhookHandlerKernel,
   signOutHandlerKernel,
 } from "../core/handler-kernel";
+import { pendingCookiesToClear } from "../core/pending-cookies";
 import type {
   AuthboundConfig,
   CreateVerificationResponse,
@@ -46,6 +47,7 @@ import { parseConfig } from "../core/types";
 import {
   clearPendingVerificationCookie,
   clearVerificationCookie,
+  getCookieName,
   getPendingVerificationFromCookie,
   getVerificationFromCookie,
   setPendingVerificationCookie,
@@ -165,8 +167,12 @@ async function applyCookieEffects(
       effects.setPendingVerification
     );
   }
-  if (effects.clearPendingVerification) {
-    clearPendingVerificationCookie(res, config);
+  for (const name of pendingCookiesToClear(
+    getCookieName(config),
+    res.req.get("cookie"),
+    effects
+  )) {
+    clearPendingVerificationCookie(res, config, name);
   }
 }
 

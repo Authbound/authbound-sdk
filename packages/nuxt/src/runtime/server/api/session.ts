@@ -1,6 +1,7 @@
 import {
   AuthboundClient,
   finalizeSessionHandlerKernel,
+  findPendingCookie,
   getVerificationFromToken,
 } from "@authbound/server";
 import {
@@ -12,11 +13,7 @@ import {
   readBody,
 } from "h3";
 import { useRuntimeConfig } from "nitropack/runtime";
-import {
-  authboundApiUrl,
-  getPendingCookieName,
-  returnNuxtKernelResult,
-} from "./server-kernel";
+import { authboundApiUrl, returnNuxtKernelResult } from "./server-kernel";
 
 function sessionOriginRequest(event: Parameters<typeof getRequestURL>[0]) {
   return {
@@ -48,7 +45,9 @@ export default defineEventHandler(async (event) => {
   }
 
   const cookieName = config.authbound?.cookieName ?? "__authbound";
-  const pendingCookie = getCookie(event, getPendingCookieName(cookieName));
+  const pendingCookie = findPendingCookie(cookieName, body, (name) =>
+    getCookie(event, name)
+  );
   const pendingVerification = pendingCookie
     ? await getVerificationFromToken(pendingCookie, sessionSecret)
     : null;
