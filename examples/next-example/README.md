@@ -50,6 +50,9 @@ route handler then sends those provider options with every verification. Set
 `AUTHBOUND_RESULT_ISSUER` when the deployment signs result tokens with an `iss`
 other than the origin of `AUTHBOUND_API_URL`.
 
+Set `AUTHBOUND_PROJECT_ID` to your Authbound project ID so that the dashboard
+also checks that the result token was issued to your project (`aud`).
+
 ### 3. Run the development server
 
 ```bash

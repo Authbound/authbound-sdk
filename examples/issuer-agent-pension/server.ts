@@ -280,7 +280,10 @@ async function getVerificationResult(
   // verify the token against /v1/jwks, then check its claims_sha256.
   if (result.claims && result.claimsSalt) {
     const verifiedToken = await authboundClient.verifications
-      .verifyResultToken(result.resultToken, { verificationId })
+      .verifyResultToken(result.resultToken, {
+        verificationId,
+        audience: process.env.AUTHBOUND_PROJECT_ID || undefined,
+      })
       .catch(() => {
         throw new DemoRequestError("Verification result token is invalid", 502);
       });
