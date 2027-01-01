@@ -221,7 +221,8 @@ export function useVerification(
     if (!options.autoStart) {
       return;
     }
-    startVerification();
+    // The error is in the state and goes to onFailed.
+    startVerification().catch(() => undefined);
   });
 
   return {
