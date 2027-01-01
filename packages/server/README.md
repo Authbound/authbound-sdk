@@ -53,6 +53,26 @@ API calls throw `AuthboundClientError` with:
   when you contact support)
 - `details`: structured details the API returned, such as validation issues
 
+Import an error class from the entry point you already use. `/next`,
+`/express` and `/hono` export `AuthboundClientError`,
+`ResultTokenVerificationError`, `ClaimsUnavailableError`,
+`BrowserVerificationResponseError` and `BrowserWalletUrlError`; `/edge`
+exports `ResultTokenVerificationError` and `ClaimsUnavailableError`. Every
+entry point shares the same classes, so `instanceof` works across them:
+
+```typescript
+import { AuthboundClientError } from "@authbound/server/express";
+
+try {
+  await authbound.verifications.create({ policyId, customerUserRef });
+} catch (error) {
+  if (error instanceof AuthboundClientError) {
+    console.error("Authbound request failed:", error.code, error.requestId);
+  }
+  throw error;
+}
+```
+
 ## OpenID4VC Issuance
 
 Use `AuthboundClient` on your server to create credential definitions and OpenID4VCI wallet offers. See the runnable example in [`examples/issuer-agent-basic`](https://github.com/Authbound/authbound-sdk/tree/main/examples/issuer-agent-basic).
