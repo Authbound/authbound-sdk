@@ -13,7 +13,9 @@ import {
 
 const [outputArgument] = process.argv.slice(2);
 if (!outputArgument) {
-  throw new Error("Usage: node scripts/pack-release-set.mjs <output directory>");
+  throw new Error(
+    "Usage: node scripts/pack-release-set.mjs <output directory>"
+  );
 }
 
 assertSourceReleaseManifests(loadWorkspaceManifests());
