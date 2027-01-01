@@ -98,6 +98,8 @@ describe("error logging", () => {
 
   function logged(error: unknown, debug: boolean): unknown {
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    // A second spy on the same method is the first one, with its earlier calls.
+    log.mockClear();
     logError(error, "Verification creation", debug);
     return log.mock.calls[0]?.[1];
   }
