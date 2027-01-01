@@ -48,9 +48,9 @@ another policy, and records the policy ID in the session.
 
 Without `allowedOrigins` the session route accepts only requests from the app's
 own origin. In current browsers this also works behind a proxy that changes the
-host. For older browsers, or to accept other origins, set `allowedOrigins` to
-the public origin(s), or use `trustProxy` when your infrastructure sets the
-forwarded headers.
+host. For older browsers, set `allowedOrigins` to the app's public origin, or use
+`trustProxy` when your infrastructure sets the forwarded headers. Cross-site
+requests are always refused.
 
 SDK-managed sessions require the Web Locks API. Same-origin tabs serialize browser session mutations under a lock keyed by the resolved endpoint origin. For browsers or embedded webviews without `navigator.locks`, or when several origins share a parent-domain cookie, set `sessionMode: "manual"` and coordinate session creation on your server.
 

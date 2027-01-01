@@ -48,7 +48,7 @@ function createSecretBearingError(): Error {
   return error;
 }
 
-function createEvent(path: string, cookie?: string) {
+function createEvent(path: string, cookie?: string, method = "GET") {
   const headers: Record<string, string> = {
     host: "example.test",
   };
@@ -61,13 +61,13 @@ function createEvent(path: string, cookie?: string) {
   return {
     context: {},
     handled: false,
-    method: "GET",
+    method,
     path,
     node: {
       req: {
         connection: {},
         headers,
-        method: "GET",
+        method,
         originalUrl: path,
         url: path,
       },
@@ -176,22 +176,28 @@ describe("authbound Nuxt middleware", () => {
       "utf8"
     );
     const moduleRoutes = [
-      ...moduleSource.matchAll(/"(\/api\/authbound\/[^"]+)"/g),
-    ].map(([, route]) => route.replace(/:\w+/g, "id_1"));
+      ...moduleSource.matchAll(/route:\s*"([^"]+)",\s*method:\s*"(\w+)"/g),
+    ].map(([, route, method]) => ({
+      method: method.toUpperCase(),
+      path: route.replace(/:\w+/g, "id_1"),
+    }));
 
     it("knows the routes the module registers", () => {
-      expect(moduleRoutes).toContain("/api/authbound/verification");
-      expect(moduleRoutes).toContain("/api/authbound/stations/id_1/entry");
+      expect(moduleRoutes).toHaveLength(9);
+      expect(moduleRoutes).toContainEqual({
+        method: "POST",
+        path: "/api/authbound/session",
+      });
     });
 
     it.each([
       ...moduleRoutes,
-      "/_nuxt/@vite/client",
-      "/_nuxt/pages/index.vue",
-      "/_nuxt/builds/meta/dev",
-    ])("lets %s through", async (path) => {
+      { method: "GET", path: "/_nuxt/@vite/client" },
+      { method: "GET", path: "/_nuxt/pages/index.vue" },
+      { method: "GET", path: "/_nuxt/builds/meta/dev" },
+    ])("lets $method $path through", async ({ method, path }) => {
       protectAll();
-      const event = createEvent(path);
+      const event = createEvent(path, undefined, method);
 
       await middleware(event as never);
 
@@ -203,6 +209,7 @@ describe("authbound Nuxt middleware", () => {
       "/",
       "/api/authboundX",
       "/api/authbound/admin",
+      "/api/authbound/session",
       "/api/authbound/session/admin",
       "/api/authbound/stations/id_1/admin",
       "/api/authbound-admin/users",
