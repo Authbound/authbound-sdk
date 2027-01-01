@@ -1,6 +1,7 @@
 import { type IncomingHttpHeaders, request, type Server } from "node:http";
 import express, { type Request } from "express";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { getVerificationFromToken } from "../../core/jwt";
 import type { AuthboundConfig } from "../../core/types";
 import { generateWebhookSignature } from "../../core/webhooks";
 import {
@@ -87,6 +88,13 @@ function getSetCookie(headers: IncomingHttpHeaders): string {
     return value.join(", ");
   }
   return value ?? "";
+}
+
+/** A result token naming `policyId`; the session route reads it without verifying it. */
+function resultTokenFor(policyId: string): string {
+  const encode = (value: unknown) =>
+    Buffer.from(JSON.stringify(value)).toString("base64url");
+  return `${encode({ alg: "ES256" })}.${encode({ sub: "vrf_test123", status: "verified", policy_id: policyId })}.signature`;
 }
 
 describe("Express Authbound router contract", () => {
@@ -288,6 +296,102 @@ describe("Express Authbound router contract", () => {
     }
   });
 
+  it("keeps verifications and sessions to allowedPolicies", async () => {
+    expect(() =>
+      createAuthboundRouter({ ...config, allowedPolicies: [""] })
+    ).toThrow("allowedPolicies must not contain an empty ID");
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse({
+          object: "verification",
+          id: "vrf_test123",
+          status: "awaiting_user",
+          policy_id: "pol_age_v1",
+          env_mode: "test",
+          created_at: "2026-04-21T10:00:00.000Z",
+          client_token: "client_token_123",
+          client_action: {
+            kind: "link",
+            data: "openid4vp://authorize?request_uri=https%3A%2F%2Fapi.authbound.test%2Frequest%2F123",
+            expires_at: "2026-04-21T10:10:00.000Z",
+          },
+          expires_at: "2026-04-21T10:10:00.000Z",
+        })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          verification_id: "vrf_test123",
+          status: "verified",
+          result_token: resultTokenFor("pol_age_v1"),
+          claims_status: "none",
+        })
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const app = express();
+    app.use(express.json());
+    app.use(
+      "/api/authbound",
+      createAuthboundRouter({
+        ...config,
+        allowedPolicies: ["pol_kyc_v1", "pol_age_v1"],
+      })
+    );
+    const server = await listen(app);
+    const address = server.address();
+    if (!(address && typeof address === "object")) {
+      throw new Error("Expected Express to listen on an ephemeral port");
+    }
+    const origin = `http://127.0.0.1:${address.port}`;
+    const create = (policyId: string) =>
+      requestJson(`${origin}/api/authbound/verification`, {
+        method: "POST",
+        body: { policyId, customerUserRef: "user_123" },
+      });
+
+    try {
+      const refused = await create("pol_other_v1");
+      expect(refused.statusCode).toBe(403);
+      expect(refused.body).toEqual({
+        error: "Requested policy is not allowed",
+        code: "POLICY_NOT_ALLOWED",
+      });
+      expect(fetchMock).not.toHaveBeenCalled();
+
+      const pendingCookie = getSetCookie((await create("pol_age_v1")).headers);
+      const sessionResponse = await requestJson(
+        `${origin}/api/authbound/session`,
+        {
+          method: "POST",
+          headers: {
+            cookie: pendingCookie.split(";")[0] ?? "",
+            origin,
+            "sec-fetch-site": "same-origin",
+          },
+          body: {
+            verificationId: "vrf_test123",
+            clientToken: "client_token_123",
+          },
+        }
+      );
+
+      expect(sessionResponse.statusCode).toBe(200);
+      const sessionCookie =
+        /(?:^|, )__authbound=([^;]+)/.exec(
+          getSetCookie(sessionResponse.headers)
+        )?.[1] ?? "";
+      expect(
+        await getVerificationFromToken(sessionCookie, config.secret)
+      ).toMatchObject({ isVerified: true, policyId: "pol_age_v1" });
+    } finally {
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()));
+      });
+    }
+  });
+
   it("does not inherit Express global proxy trust unless SDK proxy trust is enabled", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
@@ -311,7 +415,6 @@ describe("Express Authbound router contract", () => {
           method: "POST",
           headers: {
             origin,
-            "sec-fetch-site": "same-origin",
             "x-forwarded-proto": "https",
           },
           body: {

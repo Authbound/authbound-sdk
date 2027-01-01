@@ -12,6 +12,7 @@ import {
   createVerification,
   createVerificationRoute,
   createWebhookRoute,
+  getVerificationFromToken,
 } from "../server";
 
 const SESSION_SECRET = "session-secret-at-least-32-characters";
@@ -1226,7 +1227,6 @@ describe("Next.js server debug logging", () => {
         headers: {
           "content-type": "application/json",
           origin: "https://playground.authbound.io",
-          "sec-fetch-site": "same-origin",
           "x-forwarded-host": "playground.authbound.io",
           "x-forwarded-proto": "https",
         },
@@ -1260,7 +1260,6 @@ describe("Next.js server debug logging", () => {
           "content-type": "application/json",
           host: "playground.authbound.io",
           origin: "https://playground.authbound.io",
-          "sec-fetch-site": "same-origin",
           "x-forwarded-proto": "https",
         },
         body: JSON.stringify({
@@ -1401,6 +1400,67 @@ describe("Next.js server debug logging", () => {
         }),
       })
     );
+  });
+
+  it("records the policy of the result token in the session", async () => {
+    const payload = Buffer.from(
+      JSON.stringify({ policy_id: "pol_age_v1" })
+    ).toString("base64url");
+    const expiresAt = new Date(Date.now() + 60_000).toISOString();
+    global.fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json({
+          object: "verification",
+          id: "vrf_123",
+          client_token: "client_token_123",
+          client_action: {
+            kind: "link",
+            data: "openid4vp://authorize?request_uri=https%3A%2F%2Fgateway.example.com",
+            expires_at: expiresAt,
+          },
+          expires_at: expiresAt,
+        })
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          verification_id: "vrf_123",
+          status: "verified",
+          result_token: `e30.${payload}.signature`,
+          claims_status: "none",
+        })
+      ) as typeof fetch;
+
+    const pendingCookie = await createPendingVerificationCookie();
+    const handler = createSessionRoute({
+      gatewayUrl: "https://api.authbound.io",
+      secret: "sk_test_secret",
+      sessionSecret: SESSION_SECRET,
+      allowedOrigins: ["https://playground.authbound.io"],
+    });
+
+    const response = await handler(
+      new Request("http://sdk-playground:3100/api/authbound/session", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: pendingCookie,
+          origin: "https://playground.authbound.io",
+        },
+        body: JSON.stringify({
+          verificationId: "vrf_123",
+          clientToken: "client_token_123",
+        }),
+      }) as never
+    );
+
+    expect(response.status).toBe(200);
+    const token = /__authbound=([^;]+)/.exec(
+      response.headers.get("set-cookie") ?? ""
+    )?.[1];
+    await expect(
+      getVerificationFromToken(token ?? "", SESSION_SECRET)
+    ).resolves.toMatchObject({ policyId: "pol_age_v1" });
   });
 
   it("rejects session finalization from outside the explicit allowed origins", async () => {

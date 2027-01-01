@@ -55,6 +55,7 @@ export type HandlerKernelRequest = {
 export type HandlerKernelConfig = Pick<
   AuthboundConfig,
   | "allowedOrigins"
+  | "allowedPolicies"
   | "debug"
   | "trustProxy"
   | "unsafeSkipWebhookSignatureVerification"
@@ -94,6 +95,7 @@ export type HandlerKernelCookieEffects = {
     status: "VERIFIED";
     assuranceLevel: "SUBSTANTIAL";
     ageClaims?: Record<string, unknown>;
+    policyId?: string;
   };
   clearPendingVerification?: boolean;
   clearVerification?: boolean;
@@ -211,6 +213,18 @@ export async function createVerificationHandlerKernel({
 > {
   try {
     const body = CreateVerificationRequestSchema.parse(requestBody ?? {});
+    const allowedPolicies = resolveAllowedPolicies(config);
+    if (allowedPolicies === null) {
+      return invalidAllowedPoliciesResponse();
+    }
+    if (allowedPolicies && !allowedPolicies.includes(body.policyId)) {
+      return errorResponse(
+        "Requested policy is not allowed",
+        403,
+        "POLICY_NOT_ALLOWED"
+      );
+    }
+
     const userRef = body.customerUserRef ?? (await getUserRef?.());
 
     const result = await client.verifications.create({
@@ -334,6 +348,11 @@ export async function finalizeSessionHandlerKernel({
       );
     }
 
+    const allowedPolicies = resolveAllowedPolicies(config);
+    if (allowedPolicies === null) {
+      return invalidAllowedPoliciesResponse();
+    }
+
     const result = await client.verifications.getResult(verificationId);
     const verifiedSession = toVerifiedSessionFinalization(result);
     if (!verifiedSession) {
@@ -341,6 +360,18 @@ export async function finalizeSessionHandlerKernel({
         "Verification is not verified",
         409,
         "VERIFICATION_NOT_VERIFIED"
+      );
+    }
+
+    const { policyId } = verifiedSession;
+    if (
+      allowedPolicies &&
+      !(policyId !== undefined && allowedPolicies.includes(policyId))
+    ) {
+      return errorResponse(
+        "Verification policy is not allowed",
+        403,
+        "POLICY_NOT_ALLOWED"
       );
     }
 
@@ -358,6 +389,7 @@ export async function finalizeSessionHandlerKernel({
           status: "VERIFIED",
           assuranceLevel: "SUBSTANTIAL",
           ageClaims: verifiedSession.ageClaims,
+          ...(policyId !== undefined ? { policyId } : {}),
         },
         clearPendingVerification: true,
       },
@@ -590,6 +622,33 @@ export function mapHandlerKernelException(
   logError(error, context, config.debug);
   const safeError = createSafeErrorResponse(error, 500, config.debug);
   return errorResponse(safeError.message, 500, safeError.code);
+}
+
+/**
+ * The IDs `allowedPolicies` names, `undefined` when it is unset, or `null`
+ * when it names none: an empty setting is a configuration error, never "any
+ * policy".
+ */
+function resolveAllowedPolicies(
+  config: HandlerKernelConfig
+): readonly string[] | undefined | null {
+  const allowed = config.allowedPolicies;
+  if (allowed === undefined) {
+    return;
+  }
+  const ids = typeof allowed === "string" ? [allowed] : allowed;
+  if (ids.length === 0 || ids.some((id) => id.length === 0)) {
+    return null;
+  }
+  return ids;
+}
+
+function invalidAllowedPoliciesResponse(): HandlerKernelResponse<HandlerKernelErrorBody> {
+  return errorResponse(
+    "allowedPolicies must name at least one policy ID",
+    500,
+    "CONFIG_INVALID"
+  );
 }
 
 /** The API's status for API errors; 502 when the API could not be reached. */

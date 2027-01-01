@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { getVerificationFromToken } from "../../core/jwt";
 import type { AuthboundConfig } from "../../core/types";
 import {
   AUTHBOUND_API_VERSION,
@@ -37,6 +38,17 @@ function signWebhook(payload: string, webhookSecret: string): string {
     .update(`${timestamp}.${payload}`)
     .digest("hex");
   return `t=${timestamp},v1=${signature}`;
+}
+
+/** A result token naming `policyId`; the session route reads it without verifying it. */
+function resultTokenFor(policyId: string): string {
+  const encode = (value: unknown) =>
+    Buffer.from(JSON.stringify(value)).toString("base64url");
+  return `${encode({ alg: "ES256" })}.${encode({ sub: "vrf_test123", status: "verified", policy_id: policyId })}.signature`;
+}
+
+function sessionCookieValue(setCookie: string): string {
+  return /(?:^|, )__authbound=([^;]+)/.exec(setCookie)?.[1] ?? "";
 }
 
 describe("createAuthboundHandlers browser verification contract", () => {
@@ -247,6 +259,173 @@ describe("createAuthboundHandlers browser verification contract", () => {
         }),
       })
     );
+  });
+
+  it("finalizes a same-origin browser session behind a TLS-terminating proxy without proxy settings", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse({
+          object: "verification",
+          id: "vrf_test123",
+          status: "awaiting_user",
+          policy_id: "pol_authbound_pension_v1",
+          env_mode: "test",
+          created_at: "2026-04-21T10:00:00.000Z",
+          client_token: "client_token_123",
+          client_action: {
+            kind: "link",
+            data: "openid4vp://authorize?request_uri=https%3A%2F%2Fapi.authbound.test%2Frequest%2F123",
+            expires_at: "2026-04-21T10:10:00.000Z",
+          },
+          expires_at: "2026-04-21T10:10:00.000Z",
+        })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          verification_id: "vrf_test123",
+          status: "verified",
+          result_token: "signed_result_token",
+          claims_status: "none",
+        })
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { POST } = createAuthboundHandlers(config);
+    const createResponse = await POST(
+      new Request("https://app.example.com/api/authbound/verification", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          policyId: "pol_authbound_pension_v1",
+          customerUserRef: "user_123",
+        }),
+      })
+    );
+    const pendingCookie = createResponse.headers.get("set-cookie");
+
+    // Next.js adds the X-Forwarded-* headers itself, so they are present even
+    // when the proxy in front of it sends none.
+    const sessionRequest = (fetchMetadata: Record<string, string>) =>
+      new Request("https://app.example.com/api/authbound/session", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          cookie: pendingCookie?.split(";")[0] ?? "",
+          host: "app.example.com",
+          origin: "https://app.example.com",
+          "x-forwarded-for": "203.0.113.10",
+          "x-forwarded-host": "app.example.com",
+          "x-forwarded-port": "443",
+          "x-forwarded-proto": "https",
+          ...fetchMetadata,
+        },
+        body: JSON.stringify({
+          verificationId: "vrf_test123",
+          clientToken: "client_token_123",
+        }),
+      });
+
+    const withoutFetchMetadata = await POST(sessionRequest({}));
+    expect(withoutFetchMetadata.status).toBe(403);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    const response = await POST(
+      sessionRequest({
+        "sec-fetch-dest": "empty",
+        "sec-fetch-mode": "cors",
+        "sec-fetch-site": "same-origin",
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      isVerified: true,
+      verificationId: "vrf_test123",
+      status: "verified",
+    });
+    expect(response.headers.get("set-cookie")).toContain("__authbound=");
+  });
+
+  it("keeps verifications and sessions to allowedPolicies", async () => {
+    expect(() =>
+      createAuthboundHandlers({ ...config, allowedPolicies: [] })
+    ).toThrow("allowedPolicies must name at least one policy");
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse({
+          object: "verification",
+          id: "vrf_test123",
+          status: "awaiting_user",
+          policy_id: "pol_age_v1",
+          env_mode: "test",
+          created_at: "2026-04-21T10:00:00.000Z",
+          client_token: "client_token_123",
+          client_action: {
+            kind: "link",
+            data: "openid4vp://authorize?request_uri=https%3A%2F%2Fapi.authbound.test%2Frequest%2F123",
+            expires_at: "2026-04-21T10:10:00.000Z",
+          },
+          expires_at: "2026-04-21T10:10:00.000Z",
+        })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          verification_id: "vrf_test123",
+          status: "verified",
+          result_token: resultTokenFor("pol_age_v1"),
+          claims_status: "none",
+        })
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    const { POST } = createAuthboundHandlers({
+      ...config,
+      allowedPolicies: ["pol_age_v1"],
+    });
+    const create = (policyId: string) =>
+      POST(
+        new Request("https://app.example.com/api/authbound/verification", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ policyId, customerUserRef: "user_123" }),
+        })
+      );
+
+    const refused = await create("pol_other_v1");
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toEqual({
+      error: "Requested policy is not allowed",
+      code: "POLICY_NOT_ALLOWED",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    const pendingCookie = (await create("pol_age_v1")).headers.get(
+      "set-cookie"
+    );
+    const response = await POST(
+      new Request("https://app.example.com/api/authbound/session", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          cookie: pendingCookie?.split(";")[0] ?? "",
+          origin: "https://app.example.com",
+          "sec-fetch-site": "same-origin",
+        },
+        body: JSON.stringify({
+          verificationId: "vrf_test123",
+          clientToken: "client_token_123",
+        }),
+      })
+    );
+
+    expect(response.status).toBe(200);
+    const session = await getVerificationFromToken(
+      sessionCookieValue(response.headers.get("set-cookie") ?? ""),
+      secret
+    );
+    expect(session).toMatchObject({ isVerified: true, policyId: "pol_age_v1" });
   });
 
   it("accepts explicit allowed origins when the route runs behind an internal URL", async () => {

@@ -10,7 +10,7 @@ const POLL_INTERVAL_MS = 2000;
 
 const MESSAGES: Record<Exclude<AgeCheckState, "pending">, string> = {
   over_18: "AltID confirmed that you are 18 or older.",
-  not_over_18: "AltID answered that you are under 18.",
+  not_over_18: "AltID did not confirm that you are 18 or older.",
   declined: "You declined the request in AltID.",
   failed: "The check failed. Start again.",
   expired: "The check expired. Start again.",
@@ -45,7 +45,7 @@ export default function AgeCheckPage() {
     setCheck(started);
     setState("pending");
     setQrCode(
-      await QRCode.toDataURL(started.walletUrl, { margin: 1, width: 240 })
+      await QRCode.toDataURL(started.walletUrl, { margin: 2, width: 640 })
     );
   }
 
@@ -118,9 +118,9 @@ export default function AgeCheckPage() {
               {qrCode ? (
                 <img
                   alt="AltID QR code"
-                  height={240}
+                  height={320}
                   src={qrCode}
-                  width={240}
+                  width={320}
                 />
               ) : null}
             </>

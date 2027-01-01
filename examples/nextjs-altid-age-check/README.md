@@ -25,14 +25,16 @@ Then copy `.env.example` to `.env.local` in this folder and fill it in:
 
 ```env
 AUTHBOUND_SECRET_KEY=sk_test_...
-AUTHBOUND_API_URL=https://sandbox.authbound.io
+AUTHBOUND_API_URL=https://YOUR_ALTID_API_URL
 # Optional, see below:
 # AUTHBOUND_PROJECT_ID=prj_...
 AUTHBOUND_ALTID_POLICY_ID=pol_age_over_18_altid_test_v1
 AGE_CHECK_COOKIE_SECRET=replace-with-32-random-bytes
 ```
 
-Use a test secret key. `https://sandbox.authbound.io` is the test host and accepts only test keys. `pol_age_over_18_altid_test_v1` accepts the AltID app and the AltID test app; in production use `pol_age_over_18_altid_v1` with a live key and `https://edge.authbound.io`. `AUTHBOUND_PROJECT_ID` is optional: with it, the app also checks that each result token was issued to your project (`aud`). Use the `prj_...` ID, not the Project ID (a UUID) on the dashboard's Settings page: on the dashboard's Support page, choose the project, and **Copy support details** lists it as `Control Plane project ID` (test) and `Live Control Plane project ID` (live). Generate the cookie secret with `openssl rand -base64 32`.
+You need a secret key and the API address of an AltID-enabled project; copy **API address** from the project's **API Keys** page. The shared test API has no AltID policies and answers `400 invalid_policy` for them. To request AltID access, write to info@authbound.io.
+
+`pol_age_over_18_altid_test_v1` accepts the AltID app and the AltID test app. For real visitors use `pol_age_over_18_altid_v1`, which accepts the AltID app only. `AUTHBOUND_PROJECT_ID` is optional: with it, the app also checks that each result token was issued to your project (`aud`). Use the `prj_...` ID, not the Project ID (a UUID) on the dashboard's Settings page: on the dashboard's Support page, choose the project, and **Copy support details** lists it as `Control Plane project ID` (test) and `Live Control Plane project ID` (live). Generate the cookie secret with `openssl rand -base64 32`.
 
 ## Run
 
@@ -41,6 +43,8 @@ pnpm --filter nextjs-altid-age-check dev
 ```
 
 Open `http://localhost:3120` and scan the QR code with AltID.
+
+The policy requires `age_over_18` to be true. A visitor under 18 therefore ends as `failed` with the failure code `policy_not_satisfied`, which the app shows as "AltID did not confirm that you are 18 or older". Access is granted only on the signed claim of a `verified` result.
 
 ## Use the code in your own app
 

@@ -1,45 +1,31 @@
 import { defineConfig } from "tsup";
 
-export default defineConfig([
-  // Main entry point (core utilities)
-  {
-    entry: ["src/index.ts"],
-    format: ["esm", "cjs"],
-    dts: true,
-    clean: true,
-    outDir: "dist",
-    external: ["next", "next/server.js", "@authbound/core"],
+// One build for every entry point, with shared chunks, so that classes such
+// as AuthboundClientError exist once per module format and `instanceof` holds
+// across `@authbound/server` and its subpaths.
+export default defineConfig({
+  entry: {
+    index: "src/index.ts",
+    "next/index": "src/next/index.ts",
+    "express/index": "src/express/index.ts",
+    "hono/index": "src/hono/index.ts",
+    edge: "src/edge.ts",
   },
-  // Next.js specific entry point
-  {
-    entry: ["src/next/index.ts"],
-    format: ["esm", "cjs"],
-    dts: true,
-    outDir: "dist/next",
-    external: ["next", "next/server.js", "@authbound/core", "jose"],
-  },
-  // Express.js specific entry point
-  {
-    entry: ["src/express/index.ts"],
-    format: ["esm", "cjs"],
-    dts: true,
-    outDir: "dist/express",
-    external: ["express", "@authbound/core", "jose"],
-  },
-  // Hono specific entry point
-  {
-    entry: ["src/hono/index.ts"],
-    format: ["esm", "cjs"],
-    dts: true,
-    outDir: "dist/hono",
-    external: ["hono", "hono/cookie", "@authbound/core", "jose"],
-  },
-  // Edge runtime entry point
-  {
-    entry: ["src/edge.ts"],
-    format: ["esm", "cjs"],
-    dts: true,
-    outDir: "dist",
-    external: ["next", "next/server.js", "@authbound/core"],
-  },
-]);
+  format: ["esm", "cjs"],
+  splitting: true,
+  // The CJS chunks are rewritten after bundling, which otherwise renames
+  // classes with fields, such as ClaimsUnavailableError, to `_class`.
+  keepNames: true,
+  dts: true,
+  clean: true,
+  outDir: "dist",
+  external: [
+    "next",
+    "next/server.js",
+    "express",
+    "hono",
+    "hono/cookie",
+    "@authbound/core",
+    "jose",
+  ],
+});

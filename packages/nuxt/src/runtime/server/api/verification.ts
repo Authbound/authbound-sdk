@@ -27,7 +27,9 @@ export default defineEventHandler(async (event) => {
   const body = await readBody<CreateVerificationRequest>(event);
 
   const gatewayUrl = authboundApiUrl(config.public.authbound?.apiUrl);
-  const apiKey = config.authbound?.apiKey ?? process.env.AUTHBOUND_SECRET_KEY;
+  // Nuxt can store an unset runtime config value as "", so an empty value
+  // falls back to the environment like a missing one.
+  const apiKey = config.authbound?.apiKey || process.env.AUTHBOUND_SECRET_KEY;
 
   if (!apiKey) {
     throw createError({
@@ -64,7 +66,7 @@ export default defineEventHandler(async (event) => {
 
   try {
     const sessionSecret =
-      config.authbound?.sessionSecret ?? process.env.AUTHBOUND_SESSION_SECRET;
+      config.authbound?.sessionSecret || process.env.AUTHBOUND_SESSION_SECRET;
     const sessionMode = config.public.authbound?.sessionMode ?? "sdk";
     if (sessionMode === "sdk" && !sessionSecret) {
       throw createError({
