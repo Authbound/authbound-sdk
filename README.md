@@ -216,9 +216,9 @@ Create verifications through `authbound.verifications`. Public metadata is retur
 
 ```ts
 const verification = await authbound.verifications.create({
-  policyId: "pol_authbound_pension_v1",
+  policyId: "pol_age_over_18_eudi_v1",
   customerUserRef: "user_123",
-  metadata: { demo: "pension" },
+  metadata: { demo: "age-gate" },
   provider: "eudi",
   idempotencyKey: "verify_user_123",
 });
