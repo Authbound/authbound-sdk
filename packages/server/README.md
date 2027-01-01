@@ -465,8 +465,9 @@ would pass. Pass `audience` to check `aud` as well; Authbound signs a result
 token only for the project that owns the verification, so the `sub` check
 already pins it to your project. `aud` is the `prj_...` ID of the project in the
 key's mode, not the Project ID (a UUID) on the dashboard's Settings page:
-**Copy support details** on the dashboard's Support page lists it as
-`Control Plane project ID` (test) and `Live Control Plane project ID` (live).
+on the dashboard's Support page, choose the project, and
+**Copy support details** lists it as `Control Plane project ID` (test) and
+`Live Control Plane project ID` (live).
 Result tokens are valid for one hour from each read. Set `resultIssuer` on the
 client when your deployment's `iss` is not the origin of `apiUrl`.
 
