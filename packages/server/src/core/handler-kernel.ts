@@ -4,7 +4,6 @@ import {
   ProviderPreferenceSchema,
   type VerificationProviderOptions,
 } from "@authbound/core";
-import { decodeJwt } from "jose";
 import { z } from "zod";
 import {
   BrowserVerificationResponseError,
@@ -364,7 +363,7 @@ export async function finalizeSessionHandlerKernel({
       );
     }
 
-    const policyId = resultPolicyId(result);
+    const { policyId } = verifiedSession;
     if (
       allowedPolicies &&
       !(policyId !== undefined && allowedPolicies.includes(policyId))
@@ -650,22 +649,6 @@ function invalidAllowedPoliciesResponse(): HandlerKernelResponse<HandlerKernelEr
     500,
     "CONFIG_INVALID"
   );
-}
-
-/**
- * The `policy_id` of the result token. The token arrives in the same
- * secret-key response as `status` and `claims`, and states the policy the API
- * ran, whichever route created the verification.
- */
-function resultPolicyId(result: SignedVerificationResult): string | undefined {
-  try {
-    const policyId = decodeJwt(result.resultToken).policy_id;
-    return typeof policyId === "string" && policyId.length > 0
-      ? policyId
-      : undefined;
-  } catch {
-    return;
-  }
 }
 
 /** The API's status for API errors; 502 when the API could not be reached. */
