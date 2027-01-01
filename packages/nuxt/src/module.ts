@@ -165,16 +165,6 @@ export interface ModuleOptions {
   debug?: boolean;
 }
 
-declare module "@nuxt/schema" {
-  interface NuxtConfig {
-    authbound?: ModuleOptions;
-  }
-
-  interface NuxtOptions {
-    authbound?: ModuleOptions;
-  }
-}
-
 declare module "nitropack/types" {
   interface NitroRuntimeHooks {
     /**
@@ -182,6 +172,16 @@ declare module "nitropack/types" {
      * event sent again.
      */
     "authbound:webhook": (event: AnyWebhookEvent) => void | Promise<void>;
+  }
+}
+
+declare module "@nuxt/schema" {
+  interface NuxtConfig {
+    authbound?: ModuleOptions;
+  }
+
+  interface NuxtOptions {
+    authbound?: ModuleOptions;
   }
 }
 
