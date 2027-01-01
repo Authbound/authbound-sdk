@@ -120,8 +120,11 @@ function collectRuntimeExportTargets(exportsField) {
   }
 
   return ["import", "require"]
-    .filter((condition) => typeof exportsField[condition] === "string")
-    .map((condition) => [condition, exportsField[condition]]);
+    .map((condition) => [
+      condition,
+      exportsField[condition]?.default ?? exportsField[condition],
+    ])
+    .filter(([, target]) => typeof target === "string");
 }
 
 function isJavaScriptTarget(target) {
@@ -286,7 +289,15 @@ for (const packageName of packageNames) {
     );
   }
 
-  for (const exportValue of Object.values(manifest.exports ?? {})) {
+  for (const [key, exportValue] of Object.entries(manifest.exports ?? {})) {
+    // With "module": "node16", TypeScript refuses a CommonJS import whose types
+    // are the ones of the ES module.
+    if (exportValue.require && !exportValue.require.types?.endsWith(".d.cts")) {
+      hasFailure = true;
+      console.error(
+        `${manifest.name} ${key} has no CommonJS types for its "require" target`
+      );
+    }
     for (const [condition, target] of collectRuntimeExportTargets(
       exportValue
     )) {
