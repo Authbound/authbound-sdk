@@ -140,12 +140,18 @@ Use short conventional prefixes so release notes stay scannable:
    ```
 
 9. Wait for the `SDK Release Check` workflow to pass on the tag.
-10. Run the `SDK Publish` workflow on the tag: **Actions** > **SDK Publish** >
-    **Run workflow**, and under **Use workflow from** choose the tag. It repeats
-    the release check, packs the six packages and stages them on npm. A version
-    with a suffix such as `-rc.1` is staged with the `next` tag, every other one
-    with `latest`. If staging stops half way, reject the versions already staged
-    before you run it again.
+10. Run the `SDK Publish` workflow on the tag:
+
+    ```bash
+    gh workflow run sdk-publish.yml --ref sdk-v0.6.0
+    ```
+
+    It repeats the release check and packs the six packages. Then open the run on
+    GitHub, choose **Review deployments**, and approve the `npm` environment. Wait
+    until the `Stage on npm` job has passed. A version with a suffix such as
+    `-rc.1` is staged with the `next` tag, every other one with `latest`. If
+    staging stops half way, reject the versions already staged before you run it
+    again.
 11. On npmjs.com, open **Staged Packages**, compare the versions with the tag and
     approve them in this order: `core`, `server`, `react`, `vue`, `nextjs`,
     `nuxt`. npm scans a new version before it can be installed, so allow up to
@@ -166,8 +172,10 @@ skipped unless it runs on an `sdk-v*` tag and the repository variable
 
 ## Trusted Publishing Setup
 
-Trusted publishing is prepared but not switched on. npm drops a trusted
-publisher that has not published within two days, so do this on the release day.
+Trusted publishing is prepared but not switched on. Do this once, on the day of
+the first release that uses it: npm drops a new trusted publisher unless its
+first publish succeeds within two days, and you would have to add it again. After
+that first publish it does not expire.
 
 1. On GitHub, open **Settings** > **Environments** > **New environment**, name it
    `npm`, add the maintainers as **Required reviewers**, and under **Deployment
