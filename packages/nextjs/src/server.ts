@@ -272,12 +272,33 @@ function summarizeError(error: unknown): { name: string; message: string } {
   };
 }
 
+const SIGNED_RESULT_FIELDS = [
+  "result_token",
+  "resultToken",
+  "assertions",
+  "claims",
+  "claims_salt",
+  "result",
+] as const;
+
 function parseBrowserStatusSnapshot(data: Record<string, unknown>):
   | {
       ok: true;
       value: ReturnType<typeof PublicVerificationStatusSnapshotSchema.parse>;
     }
   | { ok: false; error: Error } {
+  // The schema drops fields it does not know. Signed result material on a
+  // browser status answer is a fault, so refuse it rather than drop it.
+  const resultField = SIGNED_RESULT_FIELDS.find((field) =>
+    Object.hasOwn(data, field)
+  );
+  if (resultField) {
+    return {
+      ok: false,
+      error: new Error(`Status response included ${resultField}`),
+    };
+  }
+
   const parsed = PublicVerificationStatusSnapshotSchema.safeParse(data);
   if (!parsed.success) {
     return { ok: false, error: parsed.error };

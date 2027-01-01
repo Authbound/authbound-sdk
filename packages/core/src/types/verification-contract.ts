@@ -252,13 +252,14 @@ function validatePublicMetadata(
   }
 }
 
-export const VerificationClientActionSchema = z
-  .object({
-    kind: z.enum(["qr", "link", "request_blob", "dc_api"]),
-    data: z.string().min(1),
-    expires_at: z.string().min(1),
-  })
-  .strict();
+// API answers use Zod's default object parsing: a field the API adds later is
+// dropped, never passed on, so an installed SDK keeps working and the new
+// field cannot reach a caller or a browser. Known fields stay checked.
+export const VerificationClientActionSchema = z.object({
+  kind: z.enum(["qr", "link", "request_blob", "dc_api"]),
+  data: z.string().min(1),
+  expires_at: z.string().min(1),
+});
 export type VerificationClientActionWire = z.infer<
   typeof VerificationClientActionSchema
 >;
@@ -282,7 +283,6 @@ export const PublicVerificationSchema = z
     customer_user_ref: z.string().nullish(),
     metadata: z.record(z.string(), z.unknown()).nullish(),
   })
-  .strict()
   .superRefine((value, context) => {
     validateFailureCodeSemantics(value, context);
     validateNoTerminalClientAction(value, context);
@@ -292,16 +292,14 @@ export const PublicCreateVerificationResponseSchema =
   PublicVerificationSchema.safeExtend({
     client_token: z.string(),
     return_url: z.string().nullish(),
-  }).strict();
+  });
 
-export const PublicVerificationListSchema = z
-  .object({
-    object: z.literal("list"),
-    data: z.array(PublicVerificationSchema),
-    has_more: z.boolean().optional().default(false),
-    next_cursor: z.string().nullable().optional(),
-  })
-  .strict();
+export const PublicVerificationListSchema = z.object({
+  object: z.literal("list"),
+  data: z.array(PublicVerificationSchema),
+  has_more: z.boolean().optional().default(false),
+  next_cursor: z.string().nullable().optional(),
+});
 
 export const PublicVerificationStatusSnapshotSchema = z
   .object({
@@ -312,7 +310,6 @@ export const PublicVerificationStatusSnapshotSchema = z
     client_action: VerificationClientActionSchema.nullish(),
     return_url: z.string().nullish(),
   })
-  .strict()
   .superRefine((value, context) => {
     validateFailureCodeSemantics(value, context);
     validateNoTerminalClientAction(value, context);
@@ -336,7 +333,6 @@ export const SignedVerificationResultSchema = z
     claims: z.record(z.string(), z.unknown()).optional(),
     claims_salt: z.string().min(1).optional(),
   })
-  .strict()
   .superRefine((value, context) => {
     if (value.status === "failed" && !value.failure_code) {
       context.addIssue({

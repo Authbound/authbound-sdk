@@ -310,32 +310,25 @@ const CredentialDefinitionClaimItemTypeSchema = z.enum([
   "datetime",
 ]);
 
-const CredentialDefinitionClaimDisplaySchema = z
-  .object({
-    locale: z.string().min(1).max(256),
-    name: displayTextSchema(200),
-    description: displayTextSchema(500).optional(),
-  })
-  .strict();
+const CredentialDefinitionClaimDisplaySchema = z.object({
+  locale: z.string().min(1).max(256),
+  name: displayTextSchema(200),
+  description: displayTextSchema(500).optional(),
+});
 
-const CredentialDefinitionClaimSchema = z
-  .object({
-    name: z.string().max(256),
-    path: z.array(z.string().max(256)).min(1).max(16),
-    type: CredentialDefinitionClaimTypeSchema.optional(),
-    mandatory: z.boolean(),
-    displayName: DerivedDisplayNameSchema,
-    display: z
-      .array(CredentialDefinitionClaimDisplaySchema)
-      .max(256)
-      .optional(),
-    maxLength: z.number().int().optional(),
-    items: CredentialDefinitionClaimItemTypeSchema.optional(),
-    maxItems: z.number().int().optional(),
-    maxBytes: z.number().int().optional(),
-    svgId: z.string().max(64).optional(),
-  })
-  .strict();
+const CredentialDefinitionClaimSchema = z.object({
+  name: z.string().max(256),
+  path: z.array(z.string().max(256)).min(1).max(16),
+  type: CredentialDefinitionClaimTypeSchema.optional(),
+  mandatory: z.boolean(),
+  displayName: DerivedDisplayNameSchema,
+  display: z.array(CredentialDefinitionClaimDisplaySchema).max(256).optional(),
+  maxLength: z.number().int().optional(),
+  items: CredentialDefinitionClaimItemTypeSchema.optional(),
+  maxItems: z.number().int().optional(),
+  maxBytes: z.number().int().optional(),
+  svgId: z.string().max(64).optional(),
+});
 
 export type PublicJson =
   | null
@@ -517,74 +510,60 @@ const CredentialDefinitionMetadataSchema: z.ZodType<
 
 const CredentialDefinitionColorSchema = z.string().regex(/^#[0-9A-Fa-f]{6}$/);
 
-const CredentialDefinitionRenderingSchema = z
-  .object({
-    simple: z
-      .object({
-        text_color: CredentialDefinitionColorSchema.optional(),
-        background_color: CredentialDefinitionColorSchema.optional(),
-      })
-      .strict()
-      .optional(),
-    authbound_svg_template_preset: z.string().optional(),
-  })
-  .strict();
+const CredentialDefinitionRenderingSchema = z.object({
+  simple: z
+    .object({
+      text_color: CredentialDefinitionColorSchema.optional(),
+      background_color: CredentialDefinitionColorSchema.optional(),
+    })
+    .optional(),
+  authbound_svg_template_preset: z.string().optional(),
+});
 
-const CredentialDefinitionDisplayImageSchema = z
-  .object({
-    uri: z.string().min(1).max(2048),
-    altText: displayTextSchema(200).optional(),
-  })
-  .strict();
+const CredentialDefinitionDisplayImageSchema = z.object({
+  uri: z.string().min(1).max(2048),
+  altText: displayTextSchema(200).optional(),
+});
 
-const CredentialDefinitionSvgTemplateSchema = z
-  .object({
-    uri: z.string().min(1).max(2048),
-    properties: z
-      .object({
-        orientation: z.enum(["portrait", "landscape"]).optional(),
-        colorScheme: z.enum(["light", "dark"]).optional(),
-        contrast: z.enum(["normal", "high"]).optional(),
-      })
-      .strict()
-      .optional(),
-  })
-  .strict();
+const CredentialDefinitionSvgTemplateSchema = z.object({
+  uri: z.string().min(1).max(2048),
+  properties: z
+    .object({
+      orientation: z.enum(["portrait", "landscape"]).optional(),
+      colorScheme: z.enum(["light", "dark"]).optional(),
+      contrast: z.enum(["normal", "high"]).optional(),
+    })
+    .optional(),
+});
 
-const CredentialDefinitionDisplaySchema = z
-  .object({
-    locale: z.string().min(1).max(256),
-    name: displayTextSchema(200),
-    description: displayTextSchema(500).optional(),
-    logo: CredentialDefinitionDisplayImageSchema.optional(),
-    backgroundColor: CredentialDefinitionColorSchema.optional(),
-    textColor: CredentialDefinitionColorSchema.optional(),
-    backgroundImage: CredentialDefinitionDisplayImageSchema.optional(),
-    svgTemplates: z
-      .array(CredentialDefinitionSvgTemplateSchema)
-      .max(4)
-      .optional(),
-  })
-  .strict();
+const CredentialDefinitionDisplaySchema = z.object({
+  locale: z.string().min(1).max(256),
+  name: displayTextSchema(200),
+  description: displayTextSchema(500).optional(),
+  logo: CredentialDefinitionDisplayImageSchema.optional(),
+  backgroundColor: CredentialDefinitionColorSchema.optional(),
+  textColor: CredentialDefinitionColorSchema.optional(),
+  backgroundImage: CredentialDefinitionDisplayImageSchema.optional(),
+  svgTemplates: z
+    .array(CredentialDefinitionSvgTemplateSchema)
+    .max(4)
+    .optional(),
+});
 
-const CredentialDefinitionValiditySchema = z
-  .object({
-    durationSeconds: z.number().int().min(60).optional(),
-    notBeforeClaim: z.string().max(256).optional(),
-    expiresClaim: z.string().max(256).optional(),
-    maxSeconds: z.number().int().min(1).optional(),
-    boundedBySignerCertificate: z.boolean().optional(),
-  })
-  .strict();
+const CredentialDefinitionValiditySchema = z.object({
+  durationSeconds: z.number().int().min(60).optional(),
+  notBeforeClaim: z.string().max(256).optional(),
+  expiresClaim: z.string().max(256).optional(),
+  maxSeconds: z.number().int().min(1).optional(),
+  boundedBySignerCertificate: z.boolean().optional(),
+});
 
-const CredentialDefinitionUniquenessSchema = z
-  .object({
-    claims: z
-      .array(z.array(z.string().max(256)).min(1).max(16))
-      .min(1)
-      .max(4),
-  })
-  .strict();
+const CredentialDefinitionUniquenessSchema = z.object({
+  claims: z
+    .array(z.array(z.string().max(256)).min(1).max(16))
+    .min(1)
+    .max(4),
+});
 
 const CredentialDefinitionLifecycleStatusSchema = z.enum([
   "draft",
@@ -594,7 +573,8 @@ const CredentialDefinitionLifecycleStatusSchema = z.enum([
 
 // One schema for both deployments: hosted responses omit the
 // customer-controlled members (version, display, validity, ...), and only
-// hosted responses carry rendering.
+// hosted responses carry rendering. Like every API answer, the definition
+// schemas drop fields they do not know instead of refusing the response.
 const CredentialDefinitionBaseSchema = z
   .object({
     object: z.literal("issuer.credential_definition"),
@@ -614,7 +594,6 @@ const CredentialDefinitionBaseSchema = z
     curated: z.boolean().optional(),
     updatedAt: z.string().max(64).optional(),
   })
-  .strict()
   .refine((value) => value.id === value.credentialDefinitionId, {
     message: "Credential definition ID aliases must match",
     path: ["id"],
