@@ -30,6 +30,19 @@ const config: AuthboundConfig = {
   },
 };
 
+/** A result token with the given claims; the session route reads it without verifying it. */
+function resultTokenWith(claims: Record<string, unknown>): string {
+  const encode = (value: unknown) =>
+    Buffer.from(JSON.stringify(value)).toString("base64url");
+  return `${encode({ alg: "ES256", typ: "JWT" })}.${encode({
+    iss: "https://api.authbound.test",
+    sub: "vrf_test123",
+    status: "verified",
+    claims_sha256: null,
+    ...claims,
+  })}.signature`;
+}
+
 describe("framework handler kernel", () => {
   it("names the missing field when the create request fails validation", async () => {
     const result = await createVerificationHandlerKernel({
@@ -421,6 +434,203 @@ describe("framework handler kernel", () => {
           ],
         },
       },
+    });
+  });
+
+  describe("allowedPolicies", () => {
+    const sameOriginRequest = {
+      url: "https://app.example.com/api/authbound/session",
+      headers: {
+        get: (name: string) =>
+          name.toLowerCase() === "origin"
+            ? "https://app.example.com"
+            : name.toLowerCase() === "sec-fetch-site"
+              ? "same-origin"
+              : null,
+      },
+    };
+    const pendingVerification: AuthboundVerificationContext = {
+      isVerified: false,
+      status: "PENDING",
+      assuranceLevel: "NONE",
+      verificationId: "vrf_test123",
+      userRef: "user_123",
+      expiresAt: new Date(Date.now() + 60_000),
+    };
+
+    function createClient() {
+      return {
+        verifications: {
+          create: vi.fn(async () => ({
+            id: "vrf_test123",
+            clientToken: "client_token_123",
+            clientAction: {
+              kind: "qr" as const,
+              data: "openid4vp://authorize?request_uri=https%3A%2F%2Fapi.authbound.test%2Frequest%2F123",
+              expiresAt: "2026-04-21T10:10:00.000Z",
+            },
+            expiresAt: "2026-04-21T10:10:00.000Z",
+          })),
+        },
+      };
+    }
+
+    function resultClient(resultToken: string) {
+      return {
+        verifications: {
+          getResult: vi.fn(async () => ({
+            verificationId: "vrf_test123",
+            status: "verified" as const,
+            resultToken,
+            claimsStatus: "none" as const,
+          })),
+        },
+      };
+    }
+
+    function finalize(
+      client: ReturnType<typeof resultClient>,
+      allowedPolicies?: string | string[]
+    ) {
+      return finalizeSessionHandlerKernel({
+        request: sameOriginRequest,
+        requestBody: {
+          verificationId: "vrf_test123",
+          clientToken: "client_token_123",
+        },
+        pendingVerification,
+        config: { ...config, allowedPolicies },
+        client,
+      });
+    }
+
+    it.each([
+      { allowedPolicies: "pol_age_v1" },
+      { allowedPolicies: ["pol_kyc_v1", "pol_age_v1"] },
+    ])("creates a verification for a policy in $allowedPolicies", async ({
+      allowedPolicies,
+    }) => {
+      const client = createClient();
+
+      const result = await createVerificationHandlerKernel({
+        requestBody: { policyId: "pol_age_v1" },
+        config: { ...config, allowedPolicies },
+        client,
+      });
+
+      expect(result.status).toBe(200);
+      expect(client.verifications.create).toHaveBeenCalledWith(
+        expect.objectContaining({ policyId: "pol_age_v1" })
+      );
+    });
+
+    it.each([
+      { allowedPolicies: "pol_age_v1" },
+      { allowedPolicies: ["pol_kyc_v1", "pol_age_v1"] },
+    ])("refuses another policy than $allowedPolicies before calling the API", async ({
+      allowedPolicies,
+    }) => {
+      const client = createClient();
+
+      const result = await createVerificationHandlerKernel({
+        requestBody: { policyId: "pol_other_v1" },
+        config: { ...config, allowedPolicies },
+        client,
+      });
+
+      expect(result).toEqual({
+        status: 403,
+        body: {
+          error: "Requested policy is not allowed",
+          code: "POLICY_NOT_ALLOWED",
+        },
+      });
+      expect(client.verifications.create).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      "",
+      [],
+      [""],
+    ])("treats allowedPolicies %j as a configuration error, not as any policy", async (allowedPolicies) => {
+      const client = createClient();
+      const created = await createVerificationHandlerKernel({
+        requestBody: { policyId: "pol_age_v1" },
+        config: { ...config, allowedPolicies },
+        client,
+      });
+      const session = resultClient(
+        resultTokenWith({ policy_id: "pol_age_v1" })
+      );
+      const finalized = await finalize(session, allowedPolicies);
+
+      for (const result of [created, finalized]) {
+        expect(result).toEqual({
+          status: 500,
+          body: {
+            error: "allowedPolicies must name at least one policy ID",
+            code: "CONFIG_INVALID",
+          },
+        });
+      }
+      expect(client.verifications.create).not.toHaveBeenCalled();
+      expect(session.verifications.getResult).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      { allowedPolicies: "pol_age_v1" },
+      { allowedPolicies: ["pol_kyc_v1", "pol_age_v1"] },
+    ])("finalizes a verification of a policy in $allowedPolicies and records it", async ({
+      allowedPolicies,
+    }) => {
+      const result = await finalize(
+        resultClient(resultTokenWith({ policy_id: "pol_age_v1" })),
+        allowedPolicies
+      );
+
+      expect(result.status).toBe(200);
+      expect(result.cookies?.setVerification?.policyId).toBe("pol_age_v1");
+      expect(result.cookies?.clearPendingVerification).toBe(true);
+    });
+
+    it.each([
+      {
+        name: "another policy",
+        token: resultTokenWith({ policy_id: "pol_other_v1" }),
+      },
+      { name: "no policy", token: resultTokenWith({}) },
+      { name: "an empty policy", token: resultTokenWith({ policy_id: "" }) },
+      { name: "a non-string policy", token: resultTokenWith({ policy_id: 7 }) },
+      { name: "an unreadable token", token: "not-a-jwt" },
+    ])("sets no session when the result names $name", async ({ token }) => {
+      const result = await finalize(resultClient(token), [
+        "pol_kyc_v1",
+        "pol_age_v1",
+      ]);
+
+      expect(result).toEqual({
+        status: 403,
+        body: {
+          error: "Verification policy is not allowed",
+          code: "POLICY_NOT_ALLOWED",
+        },
+      });
+    });
+
+    it("records the verified policy in the session when allowedPolicies is unset", async () => {
+      const result = await finalize(
+        resultClient(resultTokenWith({ policy_id: "pol_any_v1" }))
+      );
+
+      expect(result.status).toBe(200);
+      expect(result.cookies?.setVerification?.policyId).toBe("pol_any_v1");
+    });
+
+    it("keeps finalizing without a policy when allowedPolicies is unset and the token names none", async () => {
+      const result = await finalize(resultClient("signed_result_token"));
+
+      expect(result.status).toBe(200);
+      expect(result.cookies?.setVerification).not.toHaveProperty("policyId");
     });
   });
 
