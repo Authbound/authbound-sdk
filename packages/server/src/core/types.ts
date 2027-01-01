@@ -394,7 +394,7 @@ export const RoutesConfigSchema = z.object({
   protected: z.array(ProtectedRouteConfigSchema),
   /** Path to redirect users for verification. e.g., "/verify" */
   verify: z.string(),
-  /** Callback path for webhooks. e.g., "/api/authbound/callback" */
+  /** Callback path for webhooks. e.g., "/api/authbound/webhook" */
   callback: z.string().optional(),
 });
 
@@ -403,7 +403,7 @@ export interface RoutesConfig {
   protected: readonly ProtectedRouteConfig[];
   /** Path to redirect users for verification. e.g., "/verify" */
   verify: string;
-  /** Callback path for webhooks. e.g., "/api/authbound/callback" */
+  /** Callback path for webhooks. e.g., "/api/authbound/webhook" */
   callback?: string;
 }
 

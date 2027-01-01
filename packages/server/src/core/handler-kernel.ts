@@ -475,6 +475,25 @@ export type ProcessWebhookHandlerKernelOptions = {
   onIssuanceFailed?: (event: IssuanceWebhookEvent) => void | Promise<void>;
 };
 
+/**
+ * Where a router takes webhooks. `/webhook` is the documented path and
+ * `/callback` the older one. Without a webhook callback `/webhook` stays free,
+ * so that an app's own route there keeps its events.
+ */
+export function webhookPaths(
+  options: Pick<
+    ProcessWebhookHandlerKernelOptions,
+    "onWebhook" | "onVerified" | "onFailed" | "onIssuanceFailed"
+  >
+): string[] {
+  const hasCallback =
+    options.onWebhook ??
+    options.onVerified ??
+    options.onFailed ??
+    options.onIssuanceFailed;
+  return hasCallback ? ["/webhook", "/callback"] : ["/callback"];
+}
+
 export async function processWebhookHandlerKernel({
   rawBody,
   parsedBody,

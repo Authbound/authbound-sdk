@@ -31,6 +31,7 @@ import {
   mapHandlerKernelException,
   processWebhookHandlerKernel,
   signOutHandlerKernel,
+  webhookPaths,
 } from "../core/handler-kernel";
 import type {
   AuthboundConfig,
@@ -253,7 +254,8 @@ async function handleSignOut(
  *
  * Routes:
  * - POST /         - Create a verification
- * - POST /callback - Handle webhook callbacks
+ * - POST /webhook  - Handle webhooks, when you pass a webhook callback
+ *   (also POST /callback)
  * - GET /          - Get current browser session status
  * - GET /status    - Get current browser session status (alias)
  * - DELETE /       - Sign out (clear session)
@@ -301,8 +303,10 @@ export function createAuthboundApp(
     handleFinalizeSession(c, validatedConfig, options, client)
   );
 
-  // Webhook callback
-  app.post("/callback", (c) => handleWebhook(c, validatedConfig, options));
+  // Webhooks
+  app.on("POST", webhookPaths(options), (c) =>
+    handleWebhook(c, validatedConfig, options)
+  );
 
   // Status check
   app.get("/", (c) => handleGetStatus(c, validatedConfig));

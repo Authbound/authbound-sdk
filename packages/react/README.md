@@ -30,6 +30,8 @@ export function App() {
 
 `gatewayUrl` is required and has no default, because a key works only on the host that issued it. Use the same value as `AUTHBOUND_API_URL` on your server.
 
+`VerificationWall` takes its texts as `title`, `description` and `buttonText`.
+
 Requires React and React DOM 18.3 through 19.x. Mount the standard `@authbound/server` router on the same origin so `/api/authbound/verification` and `/api/authbound/session` are available.
 
 The default `sessionMode="sdk"` requires the Web Locks API. Same-origin tabs serialize browser session mutations under a lock keyed by the resolved endpoint origin. For browsers or embedded webviews without `navigator.locks`, or when several origins share a parent-domain cookie, use `sessionMode="manual"` and coordinate session creation on your server.
