@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@nuxt/kit", () => ({
   addComponent: vi.fn(),
@@ -68,5 +68,64 @@ describe("Authbound Nuxt module", () => {
     setup({}, nuxt);
 
     expect(nuxt.options.runtimeConfig.authbound).not.toHaveProperty("provider");
+  });
+
+  describe("secrets", () => {
+    const secrets = {
+      AUTHBOUND_SECRET_KEY: "sk_test_made_up_for_this_test",
+      AUTHBOUND_SESSION_SECRET: "made-up-session-secret-for-this-test",
+      AUTHBOUND_WEBHOOK_SECRET: "whsec_made_up_for_this_test",
+    };
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+      vi.restoreAllMocks();
+    });
+
+    function setupWithSecrets(options: Record<string, unknown>) {
+      for (const [name, value] of Object.entries(secrets)) {
+        vi.stubEnv(name, value);
+      }
+      const nuxt = createNuxt();
+      setup(options, nuxt);
+      return nuxt.options.runtimeConfig.authbound;
+    }
+
+    // Nuxt writes the runtime config into the built server. An empty string, not
+    // a missing key, keeps NUXT_AUTHBOUND_API_KEY and the others working.
+    const readAtStart = { apiKey: "", sessionSecret: "", webhookSecret: "" };
+
+    it("leaves the environment's secrets out of the build", () => {
+      expect(setupWithSecrets({})).toMatchObject(readAtStart);
+    });
+
+    it("leaves them out when nuxt.config passes them on", () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+      expect(
+        setupWithSecrets({
+          apiKey: secrets.AUTHBOUND_SECRET_KEY,
+          sessionSecret: secrets.AUTHBOUND_SESSION_SECRET,
+          webhookSecret: secrets.AUTHBOUND_WEBHOOK_SECRET,
+        })
+      ).toMatchObject(readAtStart);
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it("keeps a secret it cannot read at start, and says so", () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+      expect(
+        setupWithSecrets({ apiKey: "sk_test_from_another_variable" })
+      ).toMatchObject({
+        ...readAtStart,
+        apiKey: "sk_test_from_another_variable",
+      });
+      expect(warn).toHaveBeenCalledOnce();
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringMatching(/authbound\.apiKey.*AUTHBOUND_SECRET_KEY/)
+      );
+      expect(warn.mock.calls.join()).not.toContain("sk_test_");
+    });
   });
 });

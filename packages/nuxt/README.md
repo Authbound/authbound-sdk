@@ -15,13 +15,21 @@ export default defineNuxtConfig({
     policyId: asPolicyId("pol_age_over_18_eudi_v1"),
     publishableKey: process.env.NUXT_PUBLIC_AUTHBOUND_PK,
     apiUrl: process.env.AUTHBOUND_API_URL,
-    apiKey: process.env.AUTHBOUND_SECRET_KEY,
-    sessionSecret: process.env.AUTHBOUND_SESSION_SECRET,
   },
 });
 ```
 
 Requires Nuxt 4 and Vue 3.5.34 through 3.x.
+
+Set the secrets in the environment of the running server:
+
+- `AUTHBOUND_SECRET_KEY`: your Authbound secret key.
+- `AUTHBOUND_SESSION_SECRET`: a random value of your own that signs the session
+  cookie, for example from `openssl rand -base64 32`.
+- `AUTHBOUND_WEBHOOK_SECRET`: only when you receive webhooks.
+
+The build does not need them. Keep them out of `nuxt.config.ts`: Nuxt writes the
+values there into the built server.
 
 `apiUrl` is the Authbound API host your keys belong to. The server routes and
 the browser SDK both use it, and `NUXT_PUBLIC_AUTHBOUND_API_URL` overrides it at
