@@ -83,55 +83,55 @@ export const ERROR_METADATA: Record<AuthboundErrorCode, ErrorMetadata> = {
   config_missing: {
     message: "SDK configuration is missing.",
     hint: "Wrap your app with <AuthboundProvider> or call createClient() with configuration.",
-    docsPath: "/errors/config-missing",
+    docsPath: "/errors",
   },
   config_invalid: {
     message: "SDK configuration is invalid.",
     hint: "Check that publishableKey starts with 'pk_live_' or 'pk_test_'.",
-    docsPath: "/errors/config-invalid",
+    docsPath: "/errors",
   },
   config_key_invalid: {
     message: "API key format is invalid.",
     hint: "Publishable keys start with 'pk_', secret keys with 'sk_'. Get keys from the dashboard.",
-    docsPath: "/errors/config-key-invalid",
+    docsPath: "/errors",
   },
   // Policy
   policy_not_found: {
     message: "Verification policy not found.",
     hint: "Check the policy ID is correct and the policy exists in your account.",
-    docsPath: "/errors/policy-not-found",
+    docsPath: "/errors",
   },
   policy_invalid: {
     message: "Verification policy configuration is invalid.",
     hint: "Review policy requirements. Each credential must have valid attributes.",
-    docsPath: "/policies/configuration",
+    docsPath: "/errors",
   },
   // Verification
   verification_create_failed: {
     message: "Failed to create verification.",
     hint: "Check your API key permissions and that the policy is enabled.",
-    docsPath: "/errors/verification-create-failed",
+    docsPath: "/errors",
   },
   verification_not_found: {
     message: "Verification not found.",
     hint: "The verification may have expired or been deleted. Create a new verification with startVerification().",
-    docsPath: "/errors/verification-not-found",
+    docsPath: "/errors",
   },
   verification_expired: {
     message: "Verification has expired.",
     hint: "Verifications expire after 15 minutes by default. Call startVerification() to create a new verification.",
-    docsPath: "/errors/verification-expired",
+    docsPath: "/errors",
   },
   verification_invalid_state: {
     message: "Verification is in an invalid state for this operation.",
     hint: "Check verification.status before performing operations. Terminal states cannot be changed.",
-    docsPath: "/errors/verification-invalid-state",
+    docsPath: "/errors",
   },
   // Browser session
   session_origin_forbidden: {
     message: "Session finalization origin is not allowed.",
     hint: "Check your SDK session route origin/proxy configuration and allowed origins.",
-    docsPath: "/errors/session-origin-forbidden",
+    docsPath: "/errors",
   },
   session_coordination_unsupported: {
     message: "Secure browser session coordination is not supported.",
@@ -141,80 +141,80 @@ export const ERROR_METADATA: Record<AuthboundErrorCode, ErrorMetadata> = {
   wallet_timeout: {
     message: "Wallet did not respond in time.",
     hint: "The user may not have the wallet app installed. Show a download prompt or QR code.",
-    docsPath: "/errors/wallet-timeout",
+    docsPath: "/errors",
   },
   wallet_rejected: {
     message: "Verification was declined by the user.",
     hint: "The user chose not to share their credentials. Respect their decision or offer alternatives.",
-    docsPath: "/errors/wallet-rejected",
+    docsPath: "/errors",
   },
   wallet_unsupported: {
     message: "This wallet type is not supported.",
     hint: "Check the list of supported wallets in the documentation.",
-    docsPath: "/wallets/supported",
+    docsPath: "/errors",
   },
   presentation_invalid: {
     message: "The presented credentials are invalid.",
     hint: "The credential signature verification failed. The credential may be tampered with.",
-    docsPath: "/errors/presentation-invalid",
+    docsPath: "/errors",
   },
   presentation_rejected: {
     message: "The credentials do not meet the verification requirements.",
     hint: "Review the policy requirements. The user's credentials may not satisfy all claims.",
-    docsPath: "/errors/presentation-rejected",
+    docsPath: "/errors",
   },
   credential_expired: {
     message: "One or more credentials have expired.",
     hint: "The user needs to renew their credentials with the issuing authority.",
-    docsPath: "/errors/credential-expired",
+    docsPath: "/errors",
   },
   credential_revoked: {
     message: "One or more credentials have been revoked.",
     hint: "The credential was invalidated by the issuer. The user should contact their issuing authority.",
-    docsPath: "/errors/credential-revoked",
+    docsPath: "/errors",
   },
   // Token
   token_invalid: {
     message: "Authentication token is invalid.",
     hint: "The token may be malformed. Ensure you're using the clientToken from startVerification().",
-    docsPath: "/errors/token-invalid",
+    docsPath: "/errors",
   },
   token_expired: {
     message: "Authentication token has expired.",
     hint: "Tokens expire with the verification. Create a new verification to get a fresh token.",
-    docsPath: "/errors/token-expired",
+    docsPath: "/errors",
   },
   token_signature_invalid: {
     message: "Token signature verification failed.",
     hint: "The token was signed with a different key. Check your secret key configuration.",
-    docsPath: "/errors/token-signature-invalid",
+    docsPath: "/errors",
   },
   // Network
   network_error: {
     message: "Network error. Please check your connection.",
     hint: "Verify internet connectivity and that your firewall allows connections to the Authbound API host in gatewayUrl.",
-    docsPath: "/errors/network-error",
+    docsPath: "/errors",
   },
   gateway_unavailable: {
     message: "Authbound service is temporarily unavailable.",
     hint: "The request can be retried with exponential backoff.",
-    docsPath: "/errors/gateway-unavailable",
+    docsPath: "/errors",
   },
   rate_limited: {
     message: "Too many requests. Please wait and try again.",
     hint: "Implement exponential backoff. Check the Retry-After header for wait time.",
-    docsPath: "/errors/rate-limited",
+    docsPath: "/errors",
   },
   // Internal
   internal_error: {
     message: "An unexpected error occurred.",
     hint: "This is likely a bug. Please report it at https://github.com/Authbound/authbound-sdk/issues.",
-    docsPath: "/errors/internal-error",
+    docsPath: "/errors",
   },
   unknown_error: {
     message: "An unknown error occurred.",
     hint: "Check the error details for more information. If this persists, contact support.",
-    docsPath: "/errors/unknown",
+    docsPath: "/errors",
   },
 };
 
