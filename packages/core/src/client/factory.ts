@@ -23,7 +23,7 @@
 
 import { buildDeepLink, buildUniversalLink } from "../links";
 import { createPollingSubscription, createStatusSubscription } from "../status";
-import { assertBrowserSafeStatusPayload } from "../status/browser-safe-status";
+import { assertNoSignedResult } from "../status/browser-safe-status";
 import type { ClientToken, PolicyId, VerificationId } from "../types/branded";
 import { AuthboundError } from "../types/errors";
 import type {
@@ -426,9 +426,7 @@ export function createClient(config: AuthboundClientConfig): AuthboundClient {
       // The schema drops fields it does not know; signed result material is
       // refused here, as in status polling and streams.
       try {
-        assertBrowserSafeStatusPayload(
-          response.data as Record<string, unknown>
-        );
+        assertNoSignedResult(response.data as Record<string, unknown>);
       } catch {
         throw new AuthboundError(
           "internal_error",

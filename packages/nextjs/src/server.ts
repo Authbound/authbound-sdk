@@ -287,6 +287,11 @@ function parseBrowserStatusSnapshot(data: Record<string, unknown>):
       value: ReturnType<typeof PublicVerificationStatusSnapshotSchema.parse>;
     }
   | { ok: false; error: Error } {
+  const parsed = PublicVerificationStatusSnapshotSchema.safeParse(data);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error };
+  }
+
   // The schema drops fields it does not know. Signed result material on a
   // browser status answer is a fault, so refuse it rather than drop it.
   const resultField = SIGNED_RESULT_FIELDS.find((field) =>
@@ -297,11 +302,6 @@ function parseBrowserStatusSnapshot(data: Record<string, unknown>):
       ok: false,
       error: new Error(`Status response included ${resultField}`),
     };
-  }
-
-  const parsed = PublicVerificationStatusSnapshotSchema.safeParse(data);
-  if (!parsed.success) {
-    return { ok: false, error: parsed.error };
   }
 
   return { ok: true, value: parsed.data };
