@@ -516,7 +516,11 @@ export async function processWebhookHandlerKernel({
       const webhookSecret = getWebhookSecret(config);
       if (!webhookSecret) {
         logError(
-          new Error("Webhook secret is required"),
+          new AuthboundClientError(
+            "Webhook secret is required",
+            "WEBHOOK_SECRET_MISSING",
+            500
+          ),
           "Webhook",
           config.debug
         );

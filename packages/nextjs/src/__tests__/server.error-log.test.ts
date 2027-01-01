@@ -11,7 +11,7 @@ afterEach(() => {
 });
 
 describe("the log of the single-purpose routes without debug", () => {
-  it("shows a mistake in the app's own webhook callback, not to the caller", async () => {
+  it("leaves a trace when the app's own webhook callback throws", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const response = await createWebhookRoute({
       unsafeSkipWebhookSignatureVerification: true,
@@ -42,8 +42,9 @@ describe("the log of the single-purpose routes without debug", () => {
 
     expect(response.status).toBe(500);
     expect(await response.text()).not.toContain("markPaid");
-    expect(JSON.stringify(log.mock.calls)).toContain(
-      "order.markPaid is not a function"
+    expect(log).toHaveBeenCalledWith(
+      "[Authbound] Webhook error:",
+      expect.anything()
     );
   });
 

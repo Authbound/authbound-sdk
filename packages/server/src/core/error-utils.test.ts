@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { redactSensitiveText, sanitizeError } from "./error-utils";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { AuthboundClientError } from "./client";
+import { logError, redactSensitiveText, sanitizeError } from "./error-utils";
 
 describe("error sanitization", () => {
   it.each([
@@ -87,5 +88,57 @@ describe("error sanitization", () => {
     expect(serialized).not.toContain("idToken");
     expect(serialized).not.toContain("authToken");
     expect(serialized).toContain("[redacted]");
+  });
+});
+
+describe("error logging", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  function logged(error: unknown, debug: boolean): unknown {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    logError(error, "Verification creation", debug);
+    return log.mock.calls[0]?.[1];
+  }
+
+  it.each([
+    "invalid_policy",
+    "verification_not_terminal",
+    "invalid_token",
+  ])("logs the API's own reason for %s", (code) => {
+    const error = new AuthboundClientError(
+      "The request was refused",
+      code,
+      400,
+      undefined,
+      { param: "policy_id", requestId: "req_123" }
+    );
+    const reason = {
+      message: "The request was refused",
+      code,
+      statusCode: 400,
+      param: "policy_id",
+      requestId: "req_123",
+    };
+
+    expect(logged(error, false)).toEqual(reason);
+    expect(logged(error, true)).toMatchObject(reason);
+  });
+
+  it("redacts secrets from the message of an API error", () => {
+    const error = new AuthboundClientError("Refused sk_test_abc123", "denied");
+
+    expect(JSON.stringify(logged(error, false))).not.toContain("abc123");
+    expect(JSON.stringify(logged(error, true))).not.toContain("abc123");
+  });
+
+  it("keeps the message of any other error out of the log", () => {
+    const error = Object.assign(new Error("row for Jane Doe"), { code: "X1" });
+
+    expect(logged(error, false)).toEqual({
+      message: "An error occurred",
+      code: "INTERNAL_ERROR",
+    });
   });
 });
