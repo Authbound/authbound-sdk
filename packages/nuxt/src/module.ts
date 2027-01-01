@@ -22,6 +22,7 @@ import type {
   PublishableKey,
   VerificationProviderOptions,
 } from "@authbound/core";
+import type { AnyWebhookEvent } from "@authbound/server";
 import {
   addComponent,
   addImports,
@@ -162,6 +163,16 @@ export interface ModuleOptions {
    * @default false
    */
   debug?: boolean;
+}
+
+declare module "nitropack/types" {
+  interface NitroRuntimeHooks {
+    /**
+     * A webhook event from Authbound with a valid signature. Throw to have the
+     * event sent again.
+     */
+    "authbound:webhook": (event: AnyWebhookEvent) => void | Promise<void>;
+  }
 }
 
 declare module "@nuxt/schema" {

@@ -12,8 +12,21 @@ const runtimeConfig = vi.hoisted(() => ({
   },
 }));
 
+// The listeners an app registered with `nitroApp.hooks.hook(...)`.
+const listeners = vi.hoisted(() => ({
+  current: [] as ((event: unknown) => unknown)[],
+}));
+
 vi.mock("nitropack/runtime", () => ({
   useRuntimeConfig: () => runtimeConfig.current,
+  useNitroApp: () => ({
+    hooks: {
+      callHookWith: (
+        caller: (registered: unknown[]) => unknown,
+        name: string
+      ) => caller(name === "authbound:webhook" ? [...listeners.current] : []),
+    },
+  }),
 }));
 
 import webhookHandler from "../runtime/server/api/webhook";
@@ -60,9 +73,93 @@ const unknownTypeEvent = {
   data: { object: { id: "exm_123", object: "example" } },
 };
 
+const completedEvent = {
+  ...unknownTypeEvent,
+  type: "verification.completed",
+  data: {
+    object: {
+      id: "vrf_123",
+      object: "verification",
+      created: unknownTypeEvent.created,
+      livemode: false,
+      status: "verified",
+      metadata: {},
+    },
+  },
+};
+
+const issuanceFailedEvent = {
+  ...unknownTypeEvent,
+  type: "issuance.failed",
+  data: {
+    object: {
+      id: "iss_123",
+      object: "openid4vc_issuance",
+      status: "failed",
+      credentialDefinitionId: "event_ticket",
+      failureCode: "user_mismatch",
+      livemode: false,
+    },
+  },
+};
+
 describe("Nuxt webhook route", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    listeners.current = [];
+  });
+
+  it.each([
+    completedEvent,
+    issuanceFailedEvent,
+  ])("passes $type to the app before it answers", async (event) => {
+    const received: unknown[] = [];
+    listeners.current = [
+      async (webhook) => {
+        await Promise.resolve();
+        received.push(webhook);
+      },
+    ];
+
+    await expect(postWebhook(event)).resolves.toEqual({ received: true });
+    expect(received).toEqual([expect.objectContaining({ type: event.type })]);
+  });
+
+  it("asks for the event again, and says why, while the app does not handle it", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await expect(postWebhook(completedEvent)).rejects.toMatchObject({
+      statusCode: 503,
+      data: { code: "WEBHOOK_NOT_HANDLED" },
+    });
+    expect(log).toHaveBeenCalledOnce();
+    expect(log).toHaveBeenCalledWith(
+      expect.stringMatching(/verification\.completed.*"authbound:webhook"/)
+    );
+  });
+
+  it("asks for the event again when the app fails to handle it", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    listeners.current = [
+      () => {
+        throw new Error("database is down");
+      },
+    ];
+
+    await expect(postWebhook(completedEvent)).rejects.toMatchObject({
+      statusCode: 500,
+    });
+  });
+
+  it("does not pass on an event with a wrong signature", async () => {
+    const listener = vi.fn();
+    listeners.current = [listener];
+
+    await expect(
+      postWebhook(completedEvent, "whsec_other_secret")
+    ).rejects.toMatchObject({ statusCode: 401 });
+    expect(listener).not.toHaveBeenCalled();
   });
 
   beforeEach(() => {
