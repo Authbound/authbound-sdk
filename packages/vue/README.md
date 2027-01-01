@@ -38,5 +38,7 @@ for Express and Hono and the Nuxt module have this route.
 A session that was created for a named person (`customerUserRef` or `getUserRef`) is
 shown only when the page names the same person: pass `customerUserRef` to
 `VerificationWall` or `useVerification`, and render it once you know who it is.
+When someone else signs in without a page load, call `resetVerification()` from
+`useAuthbound()`.
 
 For Nuxt applications, prefer `@authbound/nuxt`.

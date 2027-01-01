@@ -54,6 +54,8 @@ who still has one for the same policy sees the verified state at once, and
 A session that was created for a named person (`customerUserRef`) is
 shown only when the page names the same person: pass `customerUserRef` to
 `VerificationWall` or `useVerification`, and render it once you know who it is.
+When someone else signs in, load the page again, or call `reset()` from
+`useVerification()`.
 
 Without `allowedOrigins` the session route accepts only requests from the app's
 own origin. In current browsers this also works behind a proxy that changes the
