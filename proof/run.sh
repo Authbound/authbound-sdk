@@ -13,7 +13,7 @@ cd "$work"
 # the unknown fields can make them fail.
 if [ "$source" = published ] && [ -f server-express.ts ]; then sed -i '/allowedPolicies/d; /MainError/d; s/AuthboundClientError, //; s|  debug: true,|  debug: true,\n  allowedOrigins: "http://localhost:5173",|' server-express.ts server-hono.ts; fi
 if [ "$source" = published ] && [ "$front" = next ]; then sed -i '/allowedPolicies/d; s|  debug: true,|  debug: true,\n  allowedOrigins: ["https://localhost:5443"],|' "app/api/authbound/[...authbound]/route.ts"; fi
-if [ "$source" = published ] && [ "$front" = nuxt ]; then sed -i 's|    debug: true,|    debug: true,\n    middleware: false,|' nuxt.config.ts; fi
+if [ "$source" = published ] && [ "$front" = nuxt ]; then sed -i 's|    debug: true,|    debug: true,\n    middleware: false,\n    allowedOrigins: "http://localhost:3000",|' nuxt.config.ts; fi
 grep -hn "allowedOrigins\|middleware:\|allowedPolicies" server-*.ts nuxt.config.ts app/api/authbound/*/route.ts 2>/dev/null
 node - "$source" "$front" "$here/tarballs" <<'NODE'
 const { readdirSync, writeFileSync } = require("node:fs");
