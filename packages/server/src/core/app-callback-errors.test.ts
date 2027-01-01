@@ -125,13 +125,18 @@ describe("an error in a callback of the app", () => {
     expect(JSON.stringify(log.mock.calls)).toMatch(/markPaid|no such row/);
   });
 
-  it("keeps secrets out of the log", async () => {
+  it.each([
+    "refused: sk_live_abc123",
+    "refused: Bearer abc123.def",
+    "refused: postgres://shop:abc123@db.test:5432/orders",
+    "refused: host=db.test password=abc123 user=shop",
+  ])("keeps secrets out of the log: %s", async (message) => {
     await create(() => {
-      throw new Error("refused: sk_live_abc123 Bearer abc.def");
+      throw new Error(message);
     });
 
     expect(JSON.stringify(log.mock.calls)).toContain("refused");
-    expect(JSON.stringify(log.mock.calls)).not.toMatch(/abc123|abc\.def/);
+    expect(JSON.stringify(log.mock.calls)).not.toContain("abc123");
   });
 
   it("lets the app refuse a request with an error of the SDK", async () => {

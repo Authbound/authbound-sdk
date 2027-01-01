@@ -31,6 +31,9 @@ const SENSITIVE_TEXT_PATTERNS = [
   sensitiveAssignmentPattern("credential[_-]?offer(?:[_-]?uri)?"),
   sensitiveAssignmentPattern("pre[_-]?authorized[_-]?code"),
   sensitiveAssignmentPattern("tx[_-]?code"),
+  sensitiveAssignmentPattern("password"),
+  // The password in an address such as postgres://user:password@host
+  /(?<=:\/\/[^\s:/@]*:)[^\s/@]+(?=@)/g,
   new RegExp(
     `\\b[A-Za-z0-9._~-]*${SENSITIVE_IDENTIFIER_PATTERN}[A-Za-z0-9._~-]*\\b`,
     "gi"
