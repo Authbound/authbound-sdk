@@ -121,11 +121,12 @@ export interface AuthboundContextValue {
 
   /**
    * Show the person as verified when your server still has a session for the
-   * policy. Resolves to whether it did.
+   * policy and for the same `customerUserRef`. Resolves to whether it did.
    */
   resumeSession: (options?: {
     policyId?: PolicyId;
     customerUserRef?: string;
+    signal?: AbortSignal;
   }) => Promise<boolean>;
 
   /** Reset current verification */
@@ -360,8 +361,11 @@ export function AuthboundProvider({
 
   // Show an earlier session
   const resumeSession = useCallback(
-    (options?: { policyId?: PolicyId; customerUserRef?: string }) =>
-      flow.resume(options),
+    (options?: {
+      policyId?: PolicyId;
+      customerUserRef?: string;
+      signal?: AbortSignal;
+    }) => flow.resume(options),
     [flow]
   );
 

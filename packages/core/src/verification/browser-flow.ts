@@ -63,20 +63,23 @@ export interface BrowserVerificationFlowOptions {
   onStateChange?: (state: BrowserVerificationFlowState) => void;
 }
 
+export interface BrowserVerificationFlowResumeOptions {
+  policyId?: PolicyId;
+  customerUserRef?: string;
+  /** Withdraws the question, for example when the page now names a person. */
+  signal?: AbortSignal;
+}
+
 export interface BrowserVerificationFlowController {
   getState: () => BrowserVerificationFlowState;
   start: (options?: BrowserVerificationFlowStartOptions) => Promise<void>;
   /**
    * Show the person as verified when the app's server still has a session for
-   * the same policy, and for `customerUserRef` when it is given. Call it when
-   * the page opens, before an automatic start. Resolves to whether it did.
+   * the same policy and the same person. A session that names a person is shown
+   * only with the same `customerUserRef`. Call it when the page opens, before
+   * an automatic start. Resolves to whether it did.
    */
-  resume: (
-    options?: Pick<
-      BrowserVerificationFlowStartOptions,
-      "policyId" | "customerUserRef"
-    >
-  ) => Promise<boolean>;
+  resume: (options?: BrowserVerificationFlowResumeOptions) => Promise<boolean>;
   reset: () => void;
   dispose: () => void;
 }
@@ -472,25 +475,28 @@ export function createBrowserVerificationFlow(
   async function resume({
     policyId = options.policyId,
     customerUserRef,
-  }: Pick<
-    BrowserVerificationFlowStartOptions,
-    "policyId" | "customerUserRef"
-  > = {}): Promise<boolean> {
+    signal,
+  }: BrowserVerificationFlowResumeOptions = {}): Promise<boolean> {
     if (sessionMode === "manual" || !client.getSession) {
       return false;
     }
     const revision = operationRevision;
     earlierSession ??= client.getSession();
     const session = await earlierSession;
-    if (!active || revision !== operationRevision) {
+    if (!active || revision !== operationRevision || signal?.aborted) {
       return false;
     }
     if (
       !session ||
       session.policyId === undefined ||
-      session.policyId !== policyId ||
-      (customerUserRef !== undefined && session.userRef !== customerUserRef)
+      session.policyId !== policyId
     ) {
+      return false;
+    }
+    // The server uses the verification ID when nobody named the person.
+    const sessionPerson =
+      session.userRef === session.verificationId ? undefined : session.userRef;
+    if (sessionPerson !== customerUserRef) {
       return false;
     }
     if (state.status === "idle") {

@@ -10,10 +10,12 @@ const POLICY = "pol_age_over_18_authbound_v1";
 describe("a page that opens again", () => {
   const posts: string[] = [];
   let hasSession = true;
+  let userRef: string | undefined;
 
   beforeEach(() => {
     sessionStorage.clear();
     posts.length = 0;
+    userRef = undefined;
     vi.stubGlobal("navigator", {
       locks: { request: (_: string, run: () => unknown) => run() },
     });
@@ -26,7 +28,11 @@ describe("a page that opens again", () => {
         hasSession
           ? {
               isVerified: true,
-              verification: { verificationId: "vrf_earlier", policyId: POLICY },
+              verification: {
+                verificationId: "vrf_earlier",
+                policyId: POLICY,
+                userRef,
+              },
             }
           : { isVerified: false, verification: null }
       );
@@ -37,11 +43,15 @@ describe("a page that opens again", () => {
     vi.unstubAllGlobals();
   });
 
-  function openPage(onVerified = vi.fn()) {
+  function openPage(onVerified = vi.fn(), customerUserRef?: string) {
     const host = document.createElement("div");
     const app = createApp({
       render: () =>
-        h(VerificationWall, { onVerified }, { default: () => "Welcome" }),
+        h(
+          VerificationWall,
+          { onVerified, customerUserRef },
+          { default: () => "Welcome" }
+        ),
     });
     app.use(AuthboundPlugin, {
       publishableKey: "pk_test_1234567890",
@@ -63,6 +73,20 @@ describe("a page that opens again", () => {
     });
     expect(posts).toEqual([]);
     app.unmount();
+  });
+
+  it("shows a person's session only to that person", async () => {
+    hasSession = true;
+    userRef = "user_1";
+    const first = openPage(vi.fn(), "user_1");
+    await vi.waitFor(() => expect(first.host.textContent).toBe("Welcome"));
+    expect(posts).toEqual([]);
+    first.app.unmount();
+
+    const second = openPage(vi.fn(), "user_2");
+    await vi.waitFor(() => expect(posts).toHaveLength(1));
+    expect(second.onVerified).not.toHaveBeenCalled();
+    second.app.unmount();
   });
 
   it("starts by itself when there is no session", async () => {

@@ -103,6 +103,10 @@ who still has one for the same policy sees the verified state at once, and
 `onVerified` is called. Nothing new is started. The catch-all route above
 answers it.
 
+A session that was created for a named person (`customerUserRef` or `getUserRef`) is
+shown only when the page names the same person: pass `customerUserRef` to
+`VerificationWall` or `useVerification`, and render it once you know who it is.
+
 The session route accepts a browser request that carries a valid `Origin` and
 `Sec-Fetch-Site: same-origin`, so an app served over HTTPS behind a proxy or
 container URL needs no extra setting in current browsers. A request without

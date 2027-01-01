@@ -118,7 +118,7 @@ export interface AuthboundContext {
 
   /**
    * Show the person as verified when your server still has a session for the
-   * policy. Resolves to whether it did.
+   * policy and for the same `customerUserRef`. Resolves to whether it did.
    */
   resumeSession: (options?: {
     policyId?: PolicyId;

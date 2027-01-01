@@ -22,6 +22,8 @@ import { VerificationStatus } from "./verification-status";
 export interface VerificationWallProps {
   /** Policy to verify against */
   policyId?: PolicyId;
+  /** Your reference for the person; an earlier session is shown only to them */
+  customerUserRef?: string;
   /** Title text */
   title?: string;
   /** Description text */
@@ -240,6 +242,7 @@ function RetryButton({ onClick }: { onClick: () => void }) {
  */
 export function VerificationWall({
   policyId,
+  customerUserRef,
   title = "Verification Required",
   description = "Scan the QR code with your EU Digital Identity Wallet to verify your identity.",
   buttonText = "Start Verification",
@@ -267,6 +270,7 @@ export function VerificationWall({
     retry,
   } = useVerification({
     policyId,
+    customerUserRef,
     onVerified,
     onFailed,
   });

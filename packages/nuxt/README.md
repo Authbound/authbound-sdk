@@ -51,6 +51,10 @@ verification (`GET /api/authbound/status`, beside your session endpoint). A pers
 who still has one for the same policy sees the verified state at once, and
 `onVerified` is called. Nothing new is started. The module has this route.
 
+A session that was created for a named person (`customerUserRef`) is
+shown only when the page names the same person: pass `customerUserRef` to
+`VerificationWall` or `useVerification`, and render it once you know who it is.
+
 Without `allowedOrigins` the session route accepts only requests from the app's
 own origin. In current browsers this also works behind a proxy that changes the
 host. For older browsers, set `allowedOrigins` to the app's public origin, or use

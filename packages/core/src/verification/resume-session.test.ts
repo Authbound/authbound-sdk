@@ -10,8 +10,13 @@ const session = {
     status: "VERIFIED",
     verificationId: "vrf_earlier",
     policyId: POLICY,
-    userRef: "user_1",
+    // The server uses the verification ID when nobody named the person.
+    userRef: "vrf_earlier",
   },
+};
+const sessionOfUser1 = {
+  ...session,
+  verification: { ...session.verification, userRef: "user_1" },
 };
 
 let answer: () => Response | Promise<Response>;
@@ -106,11 +111,30 @@ describe("resume", () => {
     expect(flow.getState()).toEqual({ status: "idle" });
   });
 
-  it("does not show one person the session of another", async () => {
-    expect(await createFlow().resume({ customerUserRef: "user_2" })).toBe(
+  it.each([
+    ["user_1", true],
+    ["user_2", false],
+    [undefined, false],
+  ])("shows the session of user_1 to %s: %s", async (customerUserRef, shown) => {
+    answer = () => Response.json(sessionOfUser1);
+
+    expect(await createFlow().resume({ customerUserRef })).toBe(shown);
+  });
+
+  it("does not show a session without a person to a named one", async () => {
+    expect(await createFlow().resume({ customerUserRef: "user_1" })).toBe(
       false
     );
-    expect(await createFlow().resume({ customerUserRef: "user_1" })).toBe(true);
+  });
+
+  it("shows nothing for a question that the page has withdrawn", async () => {
+    const flow = createFlow();
+    const question = new AbortController();
+    const resumed = flow.resume({ signal: question.signal });
+    question.abort();
+
+    expect(await resumed).toBe(false);
+    expect(flow.getState()).toEqual({ status: "idle" });
   });
 
   it("asks nobody when the app keeps its own sessions", async () => {

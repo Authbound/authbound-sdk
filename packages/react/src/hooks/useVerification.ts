@@ -259,15 +259,14 @@ export function useVerification(
     if (status !== "idle") {
       return;
     }
-    let current = true;
-    resumeSession({ policyId, customerUserRef }).then((resumed) => {
-      if (autoStart && current && !resumed) {
+    const question = new AbortController();
+    const { signal } = question;
+    resumeSession({ policyId, customerUserRef, signal }).then((resumed) => {
+      if (autoStart && !signal.aborted && !resumed) {
         startVerification();
       }
     });
-    return () => {
-      current = false;
-    };
+    return () => question.abort();
   }, [
     autoStart,
     status,
