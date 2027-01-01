@@ -32,10 +32,10 @@ with `data.code: "NETWORK_ERROR"` when the host cannot be reached.
 
 By default the module's server middleware protects every page and server route
 of your app: a request without a verified session is redirected to `verifyPath`
-(default `/verify`) with a `returnTo` query parameter. Your app provides that page, for example with
-the auto-imported `<AuthboundVerificationWall />` or `useVerification()`. List
-pages that stay open in `publicRoutes`, or set `protectedRoutes` to protect only
-those. The module's own routes under `/api/authbound/` and Nuxt's build assets
+(default `/verify`) with a `returnTo` query parameter. Your app provides that
+page, for example with the auto-imported `<AuthboundVerificationWall />` or
+`useVerification()`. List pages that stay open in `publicRoutes`, or set
+`protectedRoutes` to protect only those. The module's own routes under `/api/authbound/` and Nuxt's build assets
 under `/_nuxt/` are always open. Set `middleware: false` to protect pages
 yourself.
 
