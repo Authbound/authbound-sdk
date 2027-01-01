@@ -11,6 +11,8 @@
 //   badtype-result the result answer has claims_status as a number
 //   leak-token     browser status answers and stream events carry result_token once verified
 //   leak-claims    browser status answers and stream events carry claims once verified
+//   nulls          verified browser status answers and stream events carry client_action: null and failure_code: null
+//   null-status    the browser status answer is the JSON value null
 // sse off: the stream answers 503, so the browser falls back to polling.
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -78,7 +80,7 @@ createServer(async (req, res) => {
     if (!ready(id)) return "awaiting_user";
     return mode === "magic-status" ? "approved_by_magic" : "verified";
   };
-  const leak = () => (!ready(id) ? {} : mode === "leak-token" ? { result_token: token(policies.get(id)) } : mode === "leak-claims" ? { claims: { age_over_18: true } } : {});
+  const leak = () => (!ready(id) ? {} : mode === "leak-token" ? { result_token: token(policies.get(id)) } : mode === "leak-claims" ? { claims: { age_over_18: true } } : mode === "nulls" ? { client_action: null, failure_code: null } : {});
   if (rest === undefined && secret) return send(200, verification(id, !ready(id) ? "awaiting_user" : mode.startsWith("magic") ? "approved_by_magic" : "verified"));
   if (rest === "result" && secret) {
     return send(200, {
@@ -87,6 +89,7 @@ createServer(async (req, res) => {
     });
   }
   if (rest === "status") {
+    if (mode === "null-status") return send(200, null);
     const status = browserStatus();
     return send(200, { object: "verification_status", id, status, ...(status === "awaiting_user" ? { client_action: action } : {}), ...leak() });
   }

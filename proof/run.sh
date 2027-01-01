@@ -70,6 +70,8 @@ if [ "$source" = fixed ]; then
   run leak-token off refused || fails=$((fails+1))
   run leak-claims on refused || fails=$((fails+1))
   run leak-claims off refused || fails=$((fails+1))
+  run nulls on verified || fails=$((fails+1))
+  run nulls off verified || fails=$((fails+1))
 else
   [ $server_code -eq 0 ] || { echo "::error::0.6.0 server code did not refuse the unknown fields"; fails=$((fails+1)); }
   run plain on verified || { echo "::error::0.6.0 does not pass without new fields"; fails=$((fails+1)); }
@@ -78,6 +80,31 @@ else
     run fields "$s" refused raw-marker
     if grep -q "shown=false session=false" last.txt; then echo "EXPECTED: the published 0.6.0 fails here (sse=$s)"; else echo "::error::0.6.0 verified with unknown fields (sse=$s)"; fails=$((fails+1)); fi
   done
+  # For comparison only: how 0.6.0 takes client_action and failure_code as null on a verified status.
+  for s in on off; do run nulls "$s" verified; echo "INFO 0.6.0 nulls sse=$s: $(grep '^RESULT' last.txt)"; done
+fi
+if [ "$front" = next ]; then
+  # The standalone createStatusRoute of @authbound/nextjs/server, mounted at /api/status/[verificationId].
+  echo "::group::standalone createStatusRoute ($source)"
+  mode plain on
+  id=$(curl -s -H "x-authbound-key: $AUTHBOUND_SECRET_KEY" -d '{"policy_id":"pol_age_over_18_eudi_v1"}' "$api/v1/verifications" | node -pe 'JSON.parse(require("fs").readFileSync(0, "utf8")).id')
+  sleep 3
+  rcheck() { # mode expected-code must-not-match [must-match]
+    mode "$1" on
+    code=$(curl -s -o route.json -w '%{http_code}' -H 'authorization: Bearer client_token_mock' "http://localhost:3000/api/status/$id")
+    echo "ROUTE $1: $code $(cat route.json)"
+    ok=1; [ "$code" = "$2" ] || ok=0; grep -qiE "$3" route.json && ok=0; [ -z "${4:-}" ] || grep -qE "$4" route.json || ok=0
+    if [ "$source" = published ]; then echo "INFO [status route] 0.6.0 $1: $code"
+    elif [ $ok = 1 ]; then echo "PASS [status route] $1: $code"
+    else echo "FAIL [status route] $1: expected $2 without /$3/, got $code"; fails=$((fails+1)); fi
+  }
+  rcheck plain 200 'qamark7f3c91|result_token|claims' '"status":"verified"'
+  rcheck fields 200 'qamark7f3c91|result_token|claims' '"status":"verified"'
+  rcheck nulls 200 'qamark7f3c91|result_token|claims' '"status":"verified"'
+  rcheck leak-token 502 'qamark7f3c91|result_token|e30\.'
+  rcheck leak-claims 502 'qamark7f3c91|claims|age_over'
+  rcheck null-status 502 'qamark7f3c91'
+  echo "::endgroup::"
 fi
 mode plain on
 echo "--- server log: $(wc -l <server.log) lines"; cat server.log | tail -60
