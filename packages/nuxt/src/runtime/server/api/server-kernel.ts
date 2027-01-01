@@ -77,6 +77,7 @@ export async function applyNuxtCookieEffects(
       status: effects.setVerification.status,
       assuranceLevel: effects.setVerification.assuranceLevel,
       ageClaims: effects.setVerification.ageClaims,
+      policyId: effects.setVerification.policyId,
       expiresIn: cookieMaxAge,
     });
 

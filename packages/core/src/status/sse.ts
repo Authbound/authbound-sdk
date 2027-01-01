@@ -28,6 +28,16 @@ import { assertBrowserSafeStatusPayload } from "./browser-safe-status";
  */
 export const MAX_BUFFER_SIZE = 64 * 1024;
 
+/**
+ * The server writes to a stream as soon as it opens and sends a keep-alive at
+ * least every 30 seconds. A stream with no first byte in this time is held
+ * back, typically by a proxy that buffers responses.
+ */
+const FIRST_BYTE_TIMEOUT_MS = 10_000;
+
+/** Longer than two keep-alive intervals: a stream silent this long is dead. */
+const IDLE_TIMEOUT_MS = 65_000;
+
 const SENSITIVE_DEBUG_PATTERNS: [RegExp, string][] = [
   [/\bBearer\s+[^"',}\]\s]+/gi, "Bearer [redacted]"],
   [/\b(?:sk|whsec)_(?:live|test)?_?[A-Za-z0-9._=-]+/gi, "[redacted]"],
@@ -222,6 +232,7 @@ export function createStatusSubscription(
   let reconnectAttempts = 0;
   let isCleanedUp = false;
   let reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
+  let stallTimeout: ReturnType<typeof setTimeout> | null = null;
   // Track last received event ID for cursor-based replay on reconnection
   let lastEventId: string | undefined = afterCursor;
 
@@ -241,7 +252,24 @@ export function createStatusSubscription(
       );
     }
 
-    abortController = new AbortController();
+    const controller = new AbortController();
+    abortController = controller;
+    // Set when the stall timer aborts this connection, so the abort is
+    // handled as a network error and not as a cleanup.
+    let stallError: AuthboundError | null = null;
+    const watchForStall = (timeoutMs: number, message: string) => {
+      clearStallTimeout();
+      stallTimeout = setTimeout(() => {
+        stallTimeout = null;
+        stallError = new AuthboundError("network_error", message);
+        controller.abort();
+      }, timeoutMs);
+    };
+    watchForStall(
+      FIRST_BYTE_TIMEOUT_MS,
+      "Status stream sent nothing; a proxy may be holding it back"
+    );
+    let deliveredStatus = false;
 
     // Build URL with optional cursor query parameter
     const url = new URL(baseUrl.toString());
@@ -264,7 +292,7 @@ export function createStatusSubscription(
       const response = await fetch(url.toString(), {
         method: "GET",
         headers,
-        signal: abortController.signal,
+        signal: controller.signal,
       });
 
       if (!response.ok) {
@@ -275,10 +303,18 @@ export function createStatusSubscription(
         throw new AuthboundError("network_error", "No response body for SSE");
       }
 
+      // A proxy block page answers 200 with HTML instead of an event stream.
+      const contentType = response.headers?.get("content-type");
+      if (contentType && !contentType.startsWith("text/event-stream")) {
+        throw new AuthboundError(
+          "network_error",
+          `Status stream answered with ${contentType}, not text/event-stream`
+        );
+      }
+
       if (config.debug) {
         console.log("[Authbound] SSE connected");
       }
-      reconnectAttempts = 0;
 
       // Read the stream
       const reader = response.body.getReader();
@@ -296,6 +332,8 @@ export function createStatusSubscription(
           }
           break;
         }
+
+        watchForStall(IDLE_TIMEOUT_MS, "Status stream went silent");
 
         // Decode and buffer the chunk
         buffer += decoder.decode(value, { stream: true });
@@ -383,6 +421,10 @@ export function createStatusSubscription(
             }
 
             onEvent(statusEvent);
+            // Only a stream that delivers statuses earns back its reconnects,
+            // so one that a proxy closes at once cannot reconnect for ever.
+            deliveredStatus = true;
+            reconnectAttempts = 0;
           } catch (parseError) {
             if (config.debug) {
               console.error(
@@ -396,12 +438,21 @@ export function createStatusSubscription(
       }
 
       // Stream ended without terminal event - try to reconnect
+      clearStallTimeout();
       if (!isCleanedUp && autoReconnect) {
+        if (!deliveredStatus) {
+          throw new AuthboundError(
+            "network_error",
+            "Status stream closed before it sent a status"
+          );
+        }
         scheduleReconnect();
       }
-    } catch (error) {
+    } catch (caught) {
+      clearStallTimeout();
       if (isCleanedUp) return;
 
+      const error = stallError ?? caught;
       // Ignore abort errors (intentional cleanup)
       if (error instanceof Error && error.name === "AbortError") {
         return;
@@ -449,8 +500,16 @@ export function createStatusSubscription(
     }, delay);
   }
 
+  function clearStallTimeout(): void {
+    if (stallTimeout) {
+      clearTimeout(stallTimeout);
+      stallTimeout = null;
+    }
+  }
+
   function cleanup(): void {
     isCleanedUp = true;
+    clearStallTimeout();
 
     if (reconnectTimeout) {
       clearTimeout(reconnectTimeout);

@@ -306,6 +306,7 @@ export const AuthboundClaimsSchema = z.object({
   status: VerificationStatusSchema,
   assurance: AssuranceLevelSchema,
   ageClaims: z.record(z.string(), z.unknown()).optional(),
+  policyId: z.string().optional(),
   iat: z.number(),
   exp: z.number(),
 });
@@ -318,6 +319,11 @@ export interface AuthboundVerificationContext {
   assuranceLevel: AssuranceLevel;
   /** Disclosed age claims, unchanged; `minAge` is checked against these. */
   ageClaims?: Record<string, unknown>;
+  /**
+   * The policy the verification ran, from its result. Absent in sessions
+   * issued before the SDK recorded it.
+   */
+  policyId?: string;
   verificationId: string;
   userRef: string;
   expiresAt: Date;
@@ -420,6 +426,17 @@ export const AuthboundConfigSchema = z.object({
   webhookTolerance: z.number().int().positive().optional(),
   /** Public browser origins allowed to finalize SDK-managed sessions. */
   allowedOrigins: z.union([z.string(), z.array(z.string())]).optional(),
+  /** Policies the handlers create verifications for and accept sessions from. */
+  allowedPolicies: z
+    .union([
+      z.string().min(1, "allowedPolicies must not be empty"),
+      z
+        .array(
+          z.string().min(1, "allowedPolicies must not contain an empty ID")
+        )
+        .min(1, "allowedPolicies must name at least one policy"),
+    ])
+    .optional(),
   /** Trust Forwarded and X-Forwarded-* headers from a known reverse proxy. */
   trustProxy: z.boolean().optional(),
   /** Explicit test/demo escape hatch for unsigned webhooks. Never use in production. */
@@ -447,6 +464,13 @@ export interface AuthboundConfig {
   webhookTolerance?: number;
   /** Public browser origins allowed to finalize SDK-managed sessions. */
   allowedOrigins?: string | string[];
+  /**
+   * The policy IDs the handlers accept: the create route refuses any other
+   * policy, and the session route sets no session for a verification that ran
+   * another one. Set it to the policies your app uses. Unset, the browser
+   * chooses the policy.
+   */
+  allowedPolicies?: string | string[];
   /** Trust Forwarded and X-Forwarded-* headers from a known reverse proxy. */
   trustProxy?: boolean;
   /** Explicit test/demo escape hatch for unsigned webhooks. Never use in production. */
