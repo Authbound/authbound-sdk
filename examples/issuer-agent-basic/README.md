@@ -28,17 +28,11 @@ If port 3000 is already in use (for example by the Authbound dashboard), set `PO
 ## What It Shows
 
 1. Initialize `AuthboundClient` with a server-side secret key.
-2. Reuse its known published definition, publish only its own known draft, or create its complete definition when Authbound returns the typed not-found error.
+2. Reuse its published `employee_badge_v1` definition, or create it when Authbound returns the typed not-found error. Creating a definition with localized `display` entries publishes it at once.
 3. Map business data into credential claims.
 4. Call `authbound.openId4Vc.issuance.createOffer`.
 5. Return `offer.offerUri` to your website.
 
-This runnable example owns the complete `employee_badge_v1` definition, so its recovery helper may publish that exact known draft with a deterministic idempotency key. It never discovers drafts and bulk-publishes them. An archived definition stops with guidance to create a new ID and VCT version.
+The definition has no `vct`, so Authbound gives it a URL under your project's issuer. An archived definition stops the example: create a new credential-definition ID instead. The example reuses a published definition as it is and does not compare it with its own.
 
-`authbound.issuer.credentialDefinitions.create()` creates and returns a published definition. For intentional staging, use `authbound.issuer.credentialDefinitions.createDraft()` and inspect the owned draft before calling `authbound.issuer.credentialDefinitions.publish()`.
-
-On a customer-controlled deployment, `create()` takes localized `display` entries instead of `title` and `rendering`; see [Customer-controlled deployments](../../packages/server/README.md#customer-controlled-deployments).
-
-Published definitions are immutable. Change a definition by creating a new credential-definition ID and VCT version rather than editing the published version.
-
-Offer `metadata` is accepted by the hosted gateway only. Customer-controlled deployments reject it. `metadata` is authenticated management metadata; it is not wallet-discoverable issuer or credential metadata. Do not put secrets or personal data in definition titles, claim labels, aliases, rendering, or metadata. `rendering` accepts only six-digit colors and Authbound-owned presets, not arbitrary SVG, HTML, CSS, or customer templates.
+Offers take no `metadata`. Definition `metadata` is management data that wallets never see; keep secrets and personal data out of display names, claim labels and metadata.
