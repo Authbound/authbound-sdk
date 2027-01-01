@@ -194,6 +194,7 @@ export {
   type PublishedCredentialDefinition,
   resolveApiUrl,
   type SignedVerificationResult,
+  type SimulateVerificationOptions,
   type UpdateCoreCredentialDefinitionOptions,
   type UpdateCredentialDefinitionOptions,
   type UpdateOpenId4VcIssuanceOptions,

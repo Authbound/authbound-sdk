@@ -4,6 +4,13 @@ All customer-visible changes to the Authbound public SDK are recorded here.
 
 ## Unreleased
 
+### Additions
+
+- `@authbound/server`: `testHelpers.verifications.simulate(id, { outcome })`
+  ends a test verification as `verified`, `declined`, `expired` or `failed`,
+  without a phone. It needs a test key and an API that serves
+  `/v1/test-helpers`.
+
 ## 0.6.1 - 2027-01-01
 
 Upgrade all six packages together. No code change is needed. The packages send
