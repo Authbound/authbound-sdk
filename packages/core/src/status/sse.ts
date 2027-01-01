@@ -376,8 +376,9 @@ export function createStatusSubscription(
             const parsed = JSON.parse(data) as Record<string, unknown>;
             // Map gateway status to SDK-friendly status
             let mappedStatus: StatusEvent["status"];
+            let failureCode: StatusEvent["failureCode"];
             try {
-              assertBrowserSafeStatusPayload(parsed);
+              failureCode = assertBrowserSafeStatusPayload(parsed);
               mappedStatus = mapGatewayStatus(parsed.status as string);
             } catch (error) {
               const authboundError = AuthboundError.from(error);
@@ -410,6 +411,7 @@ export function createStatusSubscription(
               ...(parsed.error
                 ? { error: parsed.error as StatusEvent["error"] }
                 : {}),
+              ...(failureCode ? { failureCode } : {}),
               timestamp,
             };
 

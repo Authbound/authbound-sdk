@@ -1,12 +1,14 @@
 import { AuthboundError } from "../types/errors";
 import {
   TERMINAL_VERIFICATION_PROGRESS_STATUSES,
+  type VerificationFailureCode,
   VerificationFailureCodeSchema,
 } from "../types/verification-contract";
 
+/** Returns the failure code of a failed verification. */
 export function assertBrowserSafeStatusPayload(
   data: Record<string, unknown>
-): void {
+): VerificationFailureCode | undefined {
   const forbiddenFields = [
     "result_token",
     "resultToken",
@@ -47,7 +49,7 @@ export function assertBrowserSafeStatusPayload(
         "Browser failed status response is missing a valid failure code"
       );
     }
-    return;
+    return parsedFailureCode.data;
   }
 
   if (failureCode !== undefined && failureCode !== null) {

@@ -174,7 +174,7 @@ export function createPollingSubscription(
         return;
       }
 
-      assertBrowserSafeStatusPayload(data);
+      const failureCode = assertBrowserSafeStatusPayload(data);
 
       // Map gateway status to SDK-friendly status
       const mappedStatus = mapGatewayStatus(data.status);
@@ -184,6 +184,7 @@ export function createPollingSubscription(
         type: data.error ? "error" : "status",
         status: mappedStatus,
         error: data.error,
+        failureCode,
         timestamp: new Date().toISOString(),
       };
 
