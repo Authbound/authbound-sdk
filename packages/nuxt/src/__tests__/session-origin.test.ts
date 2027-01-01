@@ -151,7 +151,6 @@ describe("Nuxt session origin handling", () => {
       cookie: "__authbound_pending=pending-token",
       host: "app.example.com",
       origin: "https://app.example.com",
-      "sec-fetch-site": "same-origin",
       "x-forwarded-proto": "https",
     });
 

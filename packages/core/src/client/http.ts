@@ -174,6 +174,16 @@ export function createHttpClient(config: ResolvedConfig) {
 
 export type HttpClient = ReturnType<typeof createHttpClient>;
 
+/** The page shows this message, so an abort by the time limit gets plain words. */
+function endpointErrorMessage(error: unknown, fallback: string): string {
+  if (!(error instanceof Error)) {
+    return fallback;
+  }
+  return error.name === "AbortError"
+    ? "The server took too long to answer. Please try again."
+    : error.message;
+}
+
 // ============================================================================
 // Verification Endpoint Client
 // ============================================================================
@@ -233,7 +243,7 @@ export function createVerificationClient(config: ResolvedConfig) {
 
       throw new AuthboundError(
         "verification_create_failed",
-        error instanceof Error ? error.message : "Failed to create verification"
+        endpointErrorMessage(error, "Failed to create verification")
       );
     }
   }
@@ -293,9 +303,7 @@ export function createSessionClient(config: ResolvedConfig) {
 
       throw new AuthboundError(
         "verification_invalid_state",
-        error instanceof Error
-          ? error.message
-          : "Failed to finalize verification"
+        endpointErrorMessage(error, "Failed to finalize verification")
       );
     }
   }
