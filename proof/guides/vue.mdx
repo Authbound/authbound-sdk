@@ -1,0 +1,130 @@
+---
+title: Vue quickstart
+sidebarTitle: Vue
+description: Add wallet verification to a Vue 3 app with a small Express backend.
+---
+
+Add a verification screen to a Vue 3 app. The browser displays the QR code while a small Express server on the same origin talks to Authbound with your secret key.
+
+Using Nuxt? Follow the [Nuxt quickstart](/verify/nuxt) for built-in server routes.
+
+## Before you start
+
+- A Vue 3 app built with Vite.
+- Test keys from the [Authbound dashboard](https://dashboard.authbound.io). See [Get API keys](/get-api-keys).
+- A wallet that can answer your policy. See [Test with a wallet](/test-wallet).
+
+<Steps>
+  <Step title="Install the SDKs">
+    ```bash
+    pnpm add @authbound/vue @authbound/server express cookie-parser
+    ```
+  </Step>
+
+  <Step title="Add your keys">
+    ```env .env
+    AUTHBOUND_SECRET_KEY=sk_test_...
+    AUTHBOUND_SESSION_SECRET=...
+    AUTHBOUND_PUBLISHABLE_KEY=pk_test_...
+    AUTHBOUND_API_URL=https://sandbox-check.authbound.io
+    VITE_AUTHBOUND_PK=pk_test_...
+    VITE_AUTHBOUND_POLICY_ID=pol_identity_basic_eudi_v1
+    VITE_AUTHBOUND_API_URL=https://sandbox-check.authbound.io
+    ```
+
+    Generate `AUTHBOUND_SESSION_SECRET` with `openssl rand -base64 32`. Both API URL variables hold the [API URL](/get-api-keys#api-url) for your key's mode. The `VITE_` values are safe to bundle in the browser. To test with the EU reference wallet, use `pol_identity_basic_eudi_wrpac_v1` as your policy ID.
+  </Step>
+
+  <Step title="Add the Express server">
+    `createAuthboundRouter` mounts the routes the browser SDK needs to start verifications and set the session cookie.
+
+    ```ts server.ts
+    import cookieParser from "cookie-parser";
+    import express from "express";
+    import { createAuthboundRouter } from "@authbound/server/express";
+
+    const app = express();
+    app.use(express.json());
+    app.use(cookieParser());
+
+    app.use(
+      "/api/authbound",
+      createAuthboundRouter({
+        apiKey: process.env.AUTHBOUND_SECRET_KEY!,
+        apiUrl: process.env.AUTHBOUND_API_URL!,
+        publishableKey: process.env.AUTHBOUND_PUBLISHABLE_KEY!,
+        secret: process.env.AUTHBOUND_SESSION_SECRET!,
+        routes: { protected: [], verify: "/verify" },
+      })
+    );
+
+    app.listen(3000);
+    ```
+
+    Forward `/api` from Vite during local development so the app and server share one origin:
+
+    ```ts vite.config.ts
+    import vue from "@vitejs/plugin-vue";
+    import { defineConfig } from "vite";
+
+    export default defineConfig({
+      plugins: [vue()],
+      server: { proxy: { "/api": "http://localhost:3000" } },
+    });
+    ```
+  </Step>
+
+  <Step title="Install the Vue plugin">
+    ```ts src/main.ts
+    import "@authbound/vue/styles.css";
+    import { asPolicyId, AuthboundPlugin } from "@authbound/vue";
+    import { createApp } from "vue";
+    import App from "./App.vue";
+
+    createApp(App)
+      .use(AuthboundPlugin, {
+        publishableKey: import.meta.env.VITE_AUTHBOUND_PK,
+        policyId: asPolicyId(import.meta.env.VITE_AUTHBOUND_POLICY_ID),
+        gatewayUrl: import.meta.env.VITE_AUTHBOUND_API_URL,
+      })
+      .mount("#app");
+    ```
+  </Step>
+
+  <Step title="Add the verification wall">
+    `VerificationWall` starts a verification on mount, shows the QR code, and renders its default slot once verified. Pass `:auto-start="false"` to display a start button first.
+
+    ```vue src/App.vue
+    <script setup lang="ts">
+    import { VerificationWall } from "@authbound/vue";
+    </script>
+
+    <template>
+      <VerificationWall
+        title="Verify your identity"
+        subtitle="Scan the QR code with your wallet app."
+      >
+        <h1>You're verified</h1>
+      </VerificationWall>
+    </template>
+    ```
+  </Step>
+</Steps>
+
+## Try it
+
+Start the server with `npx tsx --env-file=.env server.ts` and the app with `pnpm dev`. Scan the QR code with your wallet and approve the request. The page switches to "You're verified".
+
+## Next steps
+
+<CardGroup cols={3}>
+  <Card title="Receive webhooks" icon="webhook" href="/verify/express">
+    Add webhook signature verification to your Express server.
+  </Card>
+  <Card title="Browser sessions" icon="cookie" href="/verify/sessions">
+    Session modes, multi-tab behavior, time limits, and proxy config.
+  </Card>
+  <Card title="How it works" icon="diagram-project" href="/how-it-works">
+    Why access decisions belong on your server.
+  </Card>
+</CardGroup>

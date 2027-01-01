@@ -1,71 +1,169 @@
 name: SDK Release Check
+run-name: Fresh install proof for React, Vue, Next.js, Express and Hono
 
 on:
   workflow_dispatch:
-  push:
-    tags:
-      - "sdk-v*"
-
-concurrency:
-  group: sdk-release-check-${{ github.ref }}
-  cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
-  release-check:
-    name: SDK release check
+  pack:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up pnpm
-        uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
         with:
           version: 11.1.3
           run_install: false
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: "24"
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
-
-      - name: Verify release tag matches package versions
-        if: startsWith(github.ref, 'refs/tags/sdk-v')
-        env:
-          SDK_RELEASE_VERSION: ${{ github.ref_name }}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: |
+          mkdir tarballs
+          for p in core server react vue nextjs nuxt; do (cd packages/$p && pnpm pack --pack-destination ../../tarballs); done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tarballs
+          path: tarballs
+          retention-days: 1
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.1.3
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: pnpm install --frozen-lockfile
+      - run: mv proof "$RUNNER_TEMP/proof" && pnpm release:check
+  app:
+    needs: pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        source: [fixed, published]
+        app: [react-express, react-hono, vue-express, next]
+        stream: [normal]
+        include:
+          - { source: fixed, app: react-express, stream: stall }
+          - { source: published, app: react-express, stream: stall }
+          - { source: fixed, app: vue-express, stream: phone }
+          - { source: fixed, app: react-express, stream: other-policy }
+          - { source: fixed, app: next, stream: other-policy }
+          - { source: published, app: vue-express, stream: phone }
+    name: ${{ matrix.source }} ${{ matrix.app }} ${{ matrix.stream }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: actions/download-artifact@v4
+        with:
+          name: tarballs
+          path: proof/tarballs
+      - run: proof/run.sh ${{ matrix.source }} ${{ matrix.app }} ${{ matrix.stream }}
+      - uses: actions/upload-artifact@v4
+        if: matrix.stream == 'phone'
+        with:
+          name: shots-${{ matrix.source }}
+          path: ${{ runner.temp }}/shots
+          retention-days: 7
+  guide:
+    needs: pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        guide: [react, vue]
+        source: [fixed, published]
+    name: ${{ matrix.source }} guide ${{ matrix.guide }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: actions/download-artifact@v4
+        with:
+          name: tarballs
+          path: proof/tarballs
+      - run: proof/guides/run.sh ${{ matrix.guide }} ${{ matrix.source }}
+  nuxt:
+    needs: pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        source: [fixed]
+        mode: [dev, prod, prod-runtime]
+        include:
+          - { source: published, mode: dev }
+    name: ${{ matrix.source }} nuxt ${{ matrix.mode }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: actions/download-artifact@v4
+        with:
+          name: tarballs
+          path: proof/tarballs
+      - name: Install in a clean project
         run: |
-          node --input-type=module - <<'NODE'
-          import {
-            PUBLISHABLE_PACKAGES,
-            RELEASE_VERSION,
-            assertSourceReleaseManifests,
-            loadWorkspaceManifests,
-          } from './scripts/release-set.mjs';
-
-          const manifests = loadWorkspaceManifests();
-          assertSourceReleaseManifests(manifests);
-          const expectedVersion = process.env.SDK_RELEASE_VERSION?.replace(/^sdk-v/, '');
-          if (expectedVersion !== RELEASE_VERSION) {
-            throw new Error(
-              `Release tag ${expectedVersion} does not match release set version ${RELEASE_VERSION}`
-            );
-          }
-
-          for (const packageName of PUBLISHABLE_PACKAGES) {
-            if (manifests[packageName].version !== expectedVersion) {
-              throw new Error(`${packageName} does not match release tag ${expectedVersion}`);
-            }
-          }
+          cp -r proof/nuxt "$RUNNER_TEMP/proof" && cp -r proof/tarballs "$RUNNER_TEMP/proof" && cd "$RUNNER_TEMP/proof" && cp -r template app-under-test && cd app-under-test
+          node - "${{ matrix.source }}" <<'NODE'
+          const { readdirSync, writeFileSync } = require("node:fs");
+          const file = (name) => `file:../tarballs/${readdirSync("../tarballs").find((entry) => entry.startsWith(`authbound-${name}-`))}`;
+          const fixed = process.argv[2] === "fixed";
+          writeFileSync("package.json", JSON.stringify({
+            name: "nuxt-fresh-install", private: true, type: "module",
+            dependencies: { nuxt: "^4.4.4", vue: "^3.5.34", "@authbound/nuxt": fixed ? file("nuxt") : "0.6.0" },
+            ...(fixed ? { overrides: { "@authbound/core": file("core"), "@authbound/server": file("server"), "@authbound/vue": file("vue") } } : {}),
+          }, null, 2));
           NODE
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Run release check
-        run: pnpm release:check
+          npm install --no-audit --no-fund && npm ls @authbound/core @authbound/server @authbound/vue @authbound/nuxt nuxt
+      - run: |
+          code=0; "$RUNNER_TEMP/proof/run-proof.sh" "$RUNNER_TEMP/proof/app-under-test" ${{ matrix.mode }} || code=$?
+          if [ "${{ matrix.source }}" = fixed ]; then exit $code; fi
+          [ $code -ne 0 ] && echo "EXPECTED: the published 0.6.0 fails here"
+  examples:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        source: [fixed, published]
+    name: ${{ matrix.source }} examples
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.1.3
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - if: matrix.source == 'published'
+        run: git checkout sdk-v0.6.0 -- examples packages pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @authbound/core --filter @authbound/server build
+      - run: proof/examples/run.sh ${{ matrix.source }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-examples-${{ matrix.source }}
+          path: ${{ runner.temp }}/shots
+          retention-days: 7
