@@ -349,14 +349,36 @@ describe("AuthboundClient issuer APIs", () => {
     });
   });
 
+  it("drops fields a credential definition response adds later", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse(
+          credentialDefinitionResponse("published", {
+            addedLater: true,
+            claims: [{ ...validCredentialDefinitionClaim, addedLater: true }],
+            rendering: {
+              simple: { text_color: "#112233", addedLater: true },
+              addedLater: true,
+            },
+          })
+        )
+      )
+    );
+
+    const definition =
+      await createClient().issuer.credentialDefinitions.get(
+        "employee_badge_v1"
+      );
+
+    expect(definition).not.toHaveProperty("addedLater");
+    expect(definition.claims[0]).toEqual(validCredentialDefinitionClaim);
+    expect(definition.rendering).toEqual({
+      simple: { text_color: "#112233" },
+    });
+  });
+
   it.each([
-    ["an unknown base property", { unexpected: true }],
-    [
-      "an unknown claim property",
-      {
-        claims: [{ ...validCredentialDefinitionClaim, unexpected: true }],
-      },
-    ],
     [
       "an empty claim path",
       { claims: [{ ...validCredentialDefinitionClaim, path: [] }] },
@@ -365,7 +387,6 @@ describe("AuthboundClient issuer APIs", () => {
       "an invalid rendering color",
       { rendering: { simple: { text_color: "navy" } } },
     ],
-    ["an unknown rendering property", { rendering: { unexpected: true } }],
   ])("fails closed when a credential definition response contains %s", async (_, overrides) => {
     vi.stubGlobal(
       "fetch",
