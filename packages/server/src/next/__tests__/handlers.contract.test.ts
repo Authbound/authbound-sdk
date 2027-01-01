@@ -249,6 +249,92 @@ describe("createAuthboundHandlers browser verification contract", () => {
     );
   });
 
+  it("finalizes a same-origin browser session behind a TLS-terminating proxy without proxy settings", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse({
+          object: "verification",
+          id: "vrf_test123",
+          status: "awaiting_user",
+          policy_id: "pol_authbound_pension_v1",
+          env_mode: "test",
+          created_at: "2026-04-21T10:00:00.000Z",
+          client_token: "client_token_123",
+          client_action: {
+            kind: "link",
+            data: "openid4vp://authorize?request_uri=https%3A%2F%2Fapi.authbound.test%2Frequest%2F123",
+            expires_at: "2026-04-21T10:10:00.000Z",
+          },
+          expires_at: "2026-04-21T10:10:00.000Z",
+        })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          verification_id: "vrf_test123",
+          status: "verified",
+          result_token: "signed_result_token",
+          claims_status: "none",
+        })
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { POST } = createAuthboundHandlers(config);
+    const createResponse = await POST(
+      new Request("https://app.example.com/api/authbound/verification", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          policyId: "pol_authbound_pension_v1",
+          customerUserRef: "user_123",
+        }),
+      })
+    );
+    const pendingCookie = createResponse.headers.get("set-cookie");
+
+    // Next.js adds the X-Forwarded-* headers itself, so they are present even
+    // when the proxy in front of it sends none.
+    const sessionRequest = (fetchMetadata: Record<string, string>) =>
+      new Request("https://app.example.com/api/authbound/session", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          cookie: pendingCookie?.split(";")[0] ?? "",
+          host: "app.example.com",
+          origin: "https://app.example.com",
+          "x-forwarded-for": "203.0.113.10",
+          "x-forwarded-host": "app.example.com",
+          "x-forwarded-port": "443",
+          "x-forwarded-proto": "https",
+          ...fetchMetadata,
+        },
+        body: JSON.stringify({
+          verificationId: "vrf_test123",
+          clientToken: "client_token_123",
+        }),
+      });
+
+    const withoutFetchMetadata = await POST(sessionRequest({}));
+    expect(withoutFetchMetadata.status).toBe(403);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    const response = await POST(
+      sessionRequest({
+        "sec-fetch-dest": "empty",
+        "sec-fetch-mode": "cors",
+        "sec-fetch-site": "same-origin",
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      isVerified: true,
+      verificationId: "vrf_test123",
+      status: "verified",
+    });
+    expect(response.headers.get("set-cookie")).toContain("__authbound=");
+  });
+
   it("accepts explicit allowed origins when the route runs behind an internal URL", async () => {
     const fetchMock = vi
       .fn()
