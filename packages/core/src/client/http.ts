@@ -5,7 +5,7 @@
  */
 
 import { authboundContractHeaders } from "../contract-headers";
-import { AuthboundError } from "../types/errors";
+import { AuthboundError, type AuthboundErrorCode } from "../types/errors";
 import type { ProviderPreference } from "../types/verification-contract";
 import type { ResolvedConfig } from "./config";
 
@@ -94,8 +94,6 @@ export function createHttpClient(config: ResolvedConfig) {
         signal: controller.signal,
       });
 
-      clearTimeout(timeoutId);
-
       // Parse response body
       let data: T;
       const contentType = response.headers.get("Content-Type");
@@ -124,8 +122,6 @@ export function createHttpClient(config: ResolvedConfig) {
         headers: response.headers,
       };
     } catch (error) {
-      clearTimeout(timeoutId);
-
       // Handle abort (timeout)
       if (error instanceof Error && error.name === "AbortError") {
         throw new AuthboundError("network_error", "Request timed out", {
@@ -140,6 +136,8 @@ export function createHttpClient(config: ResolvedConfig) {
 
       // Wrap other errors
       throw AuthboundError.from(error);
+    } finally {
+      clearTimeout(timeoutId);
     }
   }
 
@@ -174,14 +172,66 @@ export function createHttpClient(config: ResolvedConfig) {
 
 export type HttpClient = ReturnType<typeof createHttpClient>;
 
-/** The page shows this message, so an abort by the time limit gets plain words. */
-function endpointErrorMessage(error: unknown, fallback: string): string {
-  if (!(error instanceof Error)) {
-    return fallback;
+/**
+ * POST to an Authbound route on the app's own server. The time limit covers the
+ * whole answer. The page shows the message, so it has to be in plain words.
+ */
+async function postToAppRoute<T>(
+  endpoint: string,
+  body: unknown,
+  timeout: number,
+  failureCode: AuthboundErrorCode
+): Promise<T> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeout);
+
+  try {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+
+    const answer = await response.json().catch((error: unknown) => {
+      if (
+        error instanceof SyntaxError &&
+        (response.ok || response.status === 404)
+      ) {
+        throw new AuthboundError(
+          "config_invalid",
+          `No Authbound route answers at ${endpoint}.`,
+          {
+            statusCode: response.status,
+            hint: "Mount the Authbound handlers on your server at this path, or set verificationEndpoint and sessionEndpoint to where they are.",
+          }
+        );
+      }
+      if (response.ok) {
+        throw error;
+      }
+      return {};
+    });
+
+    if (!response.ok) {
+      throw AuthboundError.fromResponse(response, answer);
+    }
+    return answer as T;
+  } catch (error) {
+    if (error instanceof AuthboundError) {
+      throw error;
+    }
+
+    const message =
+      error instanceof Error && error.name === "AbortError"
+        ? "The server took too long to answer. Please try again."
+        : AuthboundError.from(error).message;
+    throw new AuthboundError(failureCode, message, { retryable: true });
+  } finally {
+    clearTimeout(timeoutId);
   }
-  return error.name === "AbortError"
-    ? "The server took too long to answer. Please try again."
-    : error.message;
 }
 
 // ============================================================================
@@ -213,39 +263,12 @@ export function createVerificationClient(config: ResolvedConfig) {
     deepLink?: string;
     walletHandoffKind?: "qr" | "link" | "request_blob" | "dc_api";
   }> {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), config.timeout);
-
-    try {
-      const response = await fetch(endpoint, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(options),
-        signal: controller.signal,
-      });
-
-      clearTimeout(timeoutId);
-
-      if (!response.ok) {
-        const body = await response.json().catch(() => ({}));
-        throw AuthboundError.fromResponse(response, body);
-      }
-
-      return await response.json();
-    } catch (error) {
-      clearTimeout(timeoutId);
-
-      if (error instanceof AuthboundError) {
-        throw error;
-      }
-
-      throw new AuthboundError(
-        "verification_create_failed",
-        endpointErrorMessage(error, "Failed to create verification")
-      );
-    }
+    return await postToAppRoute(
+      endpoint,
+      options,
+      config.timeout,
+      "verification_create_failed"
+    );
   }
 
   return {
@@ -273,39 +296,12 @@ export function createSessionClient(config: ResolvedConfig) {
     verificationId: string;
     status: string;
   }> {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), config.timeout);
-
-    try {
-      const response = await fetch(endpoint, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(options),
-        signal: controller.signal,
-      });
-
-      clearTimeout(timeoutId);
-
-      if (!response.ok) {
-        const body = await response.json().catch(() => ({}));
-        throw AuthboundError.fromResponse(response, body);
-      }
-
-      return await response.json();
-    } catch (error) {
-      clearTimeout(timeoutId);
-
-      if (error instanceof AuthboundError) {
-        throw error;
-      }
-
-      throw new AuthboundError(
-        "verification_invalid_state",
-        endpointErrorMessage(error, "Failed to finalize verification")
-      );
-    }
+    return await postToAppRoute(
+      endpoint,
+      options,
+      config.timeout,
+      "verification_invalid_state"
+    );
   }
 
   return {
