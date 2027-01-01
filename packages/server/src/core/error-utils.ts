@@ -226,7 +226,7 @@ export function sanitizeError(error: unknown, debug = false): SanitizedError {
   return defaultError;
 }
 
-const LOGGED_ERROR_FIELDS = [
+const LOGGED_API_ERROR_FIELDS = [
   "code",
   "statusCode",
   "param",
@@ -243,10 +243,16 @@ function describeErrorForLog(error: unknown): Record<string, unknown> {
     name: error.name,
     message: redactSensitiveText(error.message),
   };
-  for (const field of LOGGED_ERROR_FIELDS) {
-    const value = (error as unknown as Record<string, unknown>)[field];
-    if (typeof value === "string" || typeof value === "number") {
-      described[field] = value;
+  // Only Authbound's own errors: the same fields of a database error can hold
+  // a person's data, for example Postgres' `detail`.
+  if (error.name === "AuthboundClientError") {
+    for (const field of LOGGED_API_ERROR_FIELDS) {
+      const value = (error as unknown as Record<string, unknown>)[field];
+      if (typeof value === "string") {
+        described[field] = redactSensitiveText(value);
+      } else if (typeof value === "number") {
+        described[field] = value;
+      }
     }
   }
   return described;

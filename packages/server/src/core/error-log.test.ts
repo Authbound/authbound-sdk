@@ -103,6 +103,25 @@ describe("the server log without debug", () => {
     );
   });
 
+  it("leaves out the extra fields of a database error", async () => {
+    await createVerificationHandlerKernel({
+      requestBody: { policyId: "pol_age_v1" },
+      config: {},
+      client: { verifications: { create: vi.fn() } },
+      getUserRef: () => {
+        throw Object.assign(new Error("duplicate key value"), {
+          code: "23505",
+          detail: "Key (email)=(person@example.test) already exists.",
+        });
+      },
+    });
+
+    expect(log).toHaveBeenCalledWith("[Authbound] Verification creation:", {
+      name: "Error",
+      message: "duplicate key value",
+    });
+  });
+
   it("still hides secrets", async () => {
     await createVerificationHandlerKernel({
       requestBody: { policyId: "pol_age_v1" },
