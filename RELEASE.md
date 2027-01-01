@@ -13,19 +13,19 @@ can never make a version installable.
   framework adapters cannot resolve an older core or server runtime.
 - Compatible fixes use patch releases; breaking pre-1.0 changes use minor
   releases with a separate release plan.
-- The published baseline is `0.5.0`; the next breaking release is `0.6.0`.
-  Compatible fixes after that release use `0.6.x` patch releases.
-- SDK 0.6.0 sends contract revision `v1.2026-10-24.1`; the next release sends
-  `v1.2026-11-28.1`. Before tagging that release, confirm the API deployment
-  serves the new revision.
-- SDK tags use `sdk-v<version>`, for example `sdk-v0.6.0`.
+- The published baseline is `0.6.0`; the next breaking release is `0.7.0`.
+  Compatible fixes until then use `0.6.x` patch releases.
+- SDK 0.6.1 sends contract revision `v1.2026-11-28.1`; 0.6.0 sent
+  `v1.2026-10-24.1`. Before tagging a release that changes the revision, confirm
+  that the API deployment serves the new one.
+- SDK tags use `sdk-v<version>`, for example `sdk-v0.6.1`.
 - Breaking SDK changes require a separate release plan before publishing.
-- A release candidate (`0.6.0-rc.N`) follows the same checklist but is
+- A release candidate (`0.7.0-rc.N`) follows the same checklist but is
   published with `--tag next`, never `latest`, so integrations can install the
   packed packages before the release. The final release then sets the version
   without the `-rc.N` suffix.
 
-### 0.6.0 Breaking-Change Plan
+### Historical 0.6.0 Breaking-Change Plan
 
 Upgrade all six packages together. SDK 0.6.0 keeps contract revision
 `v1.2026-10-24.1`, so the API needs no change and 0.5.0 clients keep working.
@@ -126,24 +126,23 @@ Use short conventional prefixes so release notes stay scannable:
    resolves the exact release-version Authbound dependencies without workspace
    links or live Authbound requests.
 6. Commit the version and changelog update.
-7. Before tagging, confirm the matching backend credential-definition lifecycle
-   change is merged and deployed to staging. Run deployed smoke checks that
-   prove SDK 0.2.2 request compatibility and the release candidate's lifecycle
-   flow against that deployment, then record the staging evidence. Do not tag or
-   publish until this backend-first gate passes. The approved backend rollout
-   requires no additional timed pause after this proof.
+7. If the release sends a new contract revision or needs an API change, confirm
+   first that the backend change is merged and deployed to staging. Run deployed
+   smoke checks that prove the last published SDK's request compatibility and
+   the release candidate's verification lifecycle against that deployment, then
+   record the staging evidence. Do not tag or publish until this gate passes.
 8. Tag the exact release commit:
 
    ```bash
-   git tag -a sdk-v0.6.0 -m "Authbound SDK 0.6.0"
-   git push origin main sdk-v0.6.0
+   git tag -a sdk-v0.6.1 -m "Authbound SDK 0.6.1"
+   git push origin sdk-v0.6.1
    ```
 
 9. Wait for the `SDK Release Check` workflow to pass on the tag.
 10. Run the `SDK Publish` workflow on the tag:
 
     ```bash
-    gh workflow run sdk-publish.yml --ref sdk-v0.6.0
+    gh workflow run sdk-publish.yml --ref sdk-v0.6.1
     ```
 
     It repeats the release check and packs the six packages. Then open the run on
