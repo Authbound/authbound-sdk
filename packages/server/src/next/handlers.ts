@@ -167,6 +167,15 @@ function detectRouteAction(request: Request): RouteAction {
 // ============================================================================
 
 /**
+ * `next build` loads every route file, often without the app's secrets (CI, a
+ * Docker image, a preview). It calls no handler, so the settings are checked
+ * when the server starts, not during the build.
+ */
+function isNextBuild(): boolean {
+  return process.env.NEXT_PHASE === "phase-production-build";
+}
+
+/**
  * Create API route handlers for Authbound.
  *
  * @example
@@ -181,6 +190,20 @@ function detectRouteAction(request: Request): RouteAction {
 export function createAuthboundHandlers(
   config: AuthboundConfig,
   options: HandlersOptions = {}
+): AuthboundHandlers {
+  if (!isNextBuild()) {
+    return buildHandlers(config, options);
+  }
+  return {
+    GET: async (request) => buildHandlers(config, options).GET(request),
+    POST: async (request) => buildHandlers(config, options).POST(request),
+    DELETE: async (request) => buildHandlers(config, options).DELETE(request),
+  };
+}
+
+function buildHandlers(
+  config: AuthboundConfig,
+  options: HandlersOptions
 ): AuthboundHandlers {
   // Validate config at initialization
   const validatedConfig = parseConfig(config);

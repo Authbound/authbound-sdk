@@ -56,6 +56,9 @@ export const { GET, POST, DELETE } = createAuthboundHandlers({
 });
 ```
 
+`next build` also works without these variables, for example in CI or a Docker
+build. The server checks them when the route is first used.
+
 Wrap the verification page:
 
 ```tsx
