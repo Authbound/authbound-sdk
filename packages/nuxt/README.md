@@ -46,6 +46,17 @@ secret key before setting the SDK cookie. Both routes accept only the
 configured `policyId`: the session route sets no cookie for a verification of
 another policy, and records the policy ID in the session.
 
+When the page opens, it asks your server for the session of an earlier
+verification (`GET /api/authbound/status`, beside your session endpoint). A person
+who still has one for the same policy sees the verified state at once, and
+`onVerified` is called. Nothing new is started. The module has this route.
+
+A session that was created for a named person (`customerUserRef`) is
+shown only when the page names the same person: pass `customerUserRef` to
+`VerificationWall` or `useVerification`, and render it once you know who it is.
+When someone else signs in, load the page again, or call `reset()` from
+`useVerification()`.
+
 Without `allowedOrigins` the session route accepts only requests from the app's
 own origin. In current browsers this also works behind a proxy that changes the
 host. For older browsers, set `allowedOrigins` to the app's public origin, or use

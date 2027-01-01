@@ -355,6 +355,7 @@ export function MockAuthboundProvider({
       appearance,
       policyId: "pol_test_policy_v1" as PolicyId,
       startVerification,
+      resumeSession: async () => false,
       resetVerification: triggerReset,
       updateVerification: (update: Partial<VerificationState>) =>
         setSession((prev) => (prev ? { ...prev, ...update } : null)),

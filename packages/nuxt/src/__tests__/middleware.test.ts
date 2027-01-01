@@ -183,7 +183,7 @@ describe("authbound Nuxt middleware", () => {
     }));
 
     it("knows the routes the module registers", () => {
-      expect(moduleRoutes).toHaveLength(9);
+      expect(moduleRoutes).toHaveLength(10);
       expect(moduleRoutes).toContainEqual({
         method: "POST",
         path: "/api/authbound/session",

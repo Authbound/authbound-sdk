@@ -37,6 +37,11 @@ export const VerificationWall = defineComponent({
       type: String,
       default: undefined,
     },
+    /** Your reference for the person; an earlier session is shown only to them */
+    customerUserRef: {
+      type: String,
+      default: undefined,
+    },
     /** Title text */
     title: {
       type: String,
@@ -100,6 +105,7 @@ export const VerificationWall = defineComponent({
     } = useVerification({
       // Cast string prop to PolicyId - validation happens in asPolicyId
       policyId: props.policyId ? asPolicyId(props.policyId) : undefined,
+      customerUserRef: props.customerUserRef,
       autoStart: props.autoStart,
       onVerified: props.onVerified,
       onFailed: props.onFailed,

@@ -13,7 +13,7 @@ import type {
   WalletHandoffKind,
 } from "@authbound/core";
 import { AuthboundError, isTerminalStatus } from "@authbound/core";
-import { type ComputedRef, computed, onMounted, watch } from "vue";
+import { type ComputedRef, computed, onMounted, onUnmounted, watch } from "vue";
 import { useAuthbound } from "./useAuthbound";
 
 // ============================================================================
@@ -31,7 +31,10 @@ export interface UseVerificationOptions {
   metadata?: Record<string, unknown>;
   /** Optional provider override */
   provider?: ProviderPreference;
-  /** Callback when verified */
+  /**
+   * Callback when verified. Also called when the page opens and your server
+   * still has a session for this policy.
+   */
   onVerified?: (verification: VerificationSuccess) => void;
   /** Callback when failed */
   onFailed?: (error: AuthboundError) => void;
@@ -118,6 +121,7 @@ export function useVerification(
   const {
     verification,
     startVerification: ctxStart,
+    resumeSession,
     resetVerification,
   } = useAuthbound();
 
@@ -217,12 +221,21 @@ export function useVerification(
     resetVerification();
   };
 
-  onMounted(() => {
-    if (!options.autoStart) {
+  let mounted = false;
+  onMounted(async () => {
+    mounted = true;
+    const resumed = await resumeSession({
+      policyId: options.policyId,
+      customerUserRef: options.customerUserRef,
+    });
+    if (resumed || !(options.autoStart && mounted && status.value === "idle")) {
       return;
     }
     // The error is in the state and goes to onFailed.
     startVerification().catch(() => undefined);
+  });
+  onUnmounted(() => {
+    mounted = false;
   });
 
   return {

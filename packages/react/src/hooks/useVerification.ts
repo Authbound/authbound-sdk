@@ -31,7 +31,10 @@ export interface UseVerificationOptions {
   metadata?: Record<string, unknown>;
   /** Optional provider override */
   provider?: ProviderPreference;
-  /** Callback when verification succeeds */
+  /**
+   * Callback when verification succeeds. Also called when the page opens and
+   * your server still has a session for this policy.
+   */
   onVerified?: (verification: VerificationSuccess) => void;
   /** Callback when verification fails */
   onFailed?: (error: AuthboundError) => void;
@@ -161,6 +164,7 @@ export function useVerification(
     verification,
     policyId: contextPolicyId,
     startVerification: contextStart,
+    resumeSession,
     resetVerification,
   } = useAuthbound();
 
@@ -250,12 +254,27 @@ export function useVerification(
     }
   }, [status, verificationId, onVerified]);
 
-  // Auto-start on mount
+  // When the page opens, show the person's earlier session, else auto-start
   useEffect(() => {
-    if (autoStart && status === "idle") {
-      startVerification();
+    if (status !== "idle") {
+      return;
     }
-  }, [autoStart, status, startVerification]);
+    const question = new AbortController();
+    const { signal } = question;
+    resumeSession({ policyId, customerUserRef, signal }).then((resumed) => {
+      if (autoStart && !signal.aborted && !resumed) {
+        startVerification();
+      }
+    });
+    return () => question.abort();
+  }, [
+    autoStart,
+    status,
+    policyId,
+    customerUserRef,
+    resumeSession,
+    startVerification,
+  ]);
 
   return {
     status,

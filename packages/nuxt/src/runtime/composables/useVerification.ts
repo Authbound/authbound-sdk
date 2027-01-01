@@ -39,7 +39,10 @@ export interface UseVerificationOptions {
   provider?: ProviderPreference;
   /** Redirect on success */
   redirectOnSuccess?: string;
-  /** Callback when verified */
+  /**
+   * Callback when verified. Also called when the page opens and your server
+   * still has a session for this policy.
+   */
   onVerified?: (verification: VerificationSuccess) => void;
   /** Callback when failed */
   onFailed?: (error: AuthboundError) => void;
@@ -252,8 +255,12 @@ export function useVerification(options: UseVerificationOptions = {}) {
 
   // Auto-start only after hydration. Errors are exposed through flow state and
   // the onFailed callback, so the internal mount task must not reject unhandled.
-  onMounted(() => {
-    if (!options.autoStart) {
+  onMounted(async () => {
+    const resumed = await flow.resume({
+      policyId: options.policyId as PolicyId | undefined,
+      customerUserRef: options.customerUserRef,
+    });
+    if (resumed || !options.autoStart || status.value !== "idle") {
       return;
     }
     startVerification().catch(() => undefined);

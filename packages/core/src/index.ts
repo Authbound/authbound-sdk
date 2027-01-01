@@ -205,6 +205,7 @@ export {
   type BrowserVerificationFlowClient,
   type BrowserVerificationFlowController,
   type BrowserVerificationFlowOptions,
+  type BrowserVerificationFlowResumeOptions,
   type BrowserVerificationFlowStartOptions,
   type BrowserVerificationFlowState,
   createBrowserVerificationFlow,

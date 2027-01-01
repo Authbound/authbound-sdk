@@ -211,7 +211,7 @@ describe("Nuxt verification fallback client", () => {
     mount?.();
     mount?.();
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     create.resolve(createResponse());
     await vi.waitFor(() => {
       expect(fetchMock).toHaveBeenCalledTimes(1);

@@ -41,6 +41,7 @@ import {
   PublicVerificationStatusSnapshotSchema,
   projectVerificationStatusForUi,
 } from "../types/verification-contract";
+import { type BrowserSession, readBrowserSession } from "./browser-session";
 import type { AuthboundClientConfig, ResolvedConfig } from "./config";
 import { resolveConfig } from "./config";
 import {
@@ -192,6 +193,11 @@ export interface AuthboundClient {
     verificationId: VerificationId,
     clientToken: ClientToken
   ): Promise<FinalizeVerificationResponse>;
+
+  /**
+   * The verified session that your server keeps for this browser, or `null`.
+   */
+  getSession(): Promise<BrowserSession | null>;
 
   /**
    * Generate a deep link for mobile wallet.
@@ -453,6 +459,10 @@ export function createClient(config: AuthboundClientConfig): AuthboundClient {
       }
 
       return parsed.data as FinalizeVerificationResponse;
+    },
+
+    getSession() {
+      return readBrowserSession(resolvedConfig.sessionEndpoint);
     },
 
     getDeepLink(authorizationRequestUrl) {
