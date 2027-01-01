@@ -130,7 +130,7 @@ describe("session origin helpers", () => {
     expect(isSameOriginSessionRequest(input)).toBe(false);
   });
 
-  it.each([
+  it.each<Record<string, string>>([
     {},
     { origin: "null" },
     { origin: "not a url" },
