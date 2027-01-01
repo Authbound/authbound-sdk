@@ -43,6 +43,12 @@ jobs:
         with:
           node-version: "24"
       - run: pnpm install --frozen-lockfile
+      - name: The Vue tests fail on the old components
+        run: |
+          pnpm --filter @authbound/core build
+          git fetch -q --depth=1 origin main && git checkout FETCH_HEAD -- packages/vue/src/components/VerificationWall.ts packages/vue/src/components/DeepLinkButton.ts
+          if pnpm --filter @authbound/vue exec vitest run src/components/VerificationWall.test.ts; then echo "::error::passes on old code"; exit 1; fi
+          git checkout HEAD -- packages/vue/src/components
       - run: mv proof "$RUNNER_TEMP/proof" && pnpm release:check
   app:
     needs: pack
@@ -57,6 +63,8 @@ jobs:
         include:
           - { source: fixed, app: react-express, stream: stall }
           - { source: published, app: react-express, stream: stall }
+          - { source: fixed, app: vue-express, stream: phone }
+          - { source: published, app: vue-express, stream: phone }
     name: ${{ matrix.source }} ${{ matrix.app }} ${{ matrix.stream }}
     steps:
       - uses: actions/checkout@v4
@@ -68,3 +76,9 @@ jobs:
           name: tarballs
           path: proof/tarballs
       - run: proof/run.sh ${{ matrix.source }} ${{ matrix.app }} ${{ matrix.stream }}
+      - uses: actions/upload-artifact@v4
+        if: matrix.stream == 'phone'
+        with:
+          name: shots-${{ matrix.source }}
+          path: ${{ runner.temp }}/shots
+          retention-days: 7

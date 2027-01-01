@@ -33,6 +33,7 @@ else
   npx vite >vite.log 2>&1 & url=http://localhost:5173/
 fi
 for _ in $(seq 60); do curl -ksf -o /dev/null "$url" && curl -s -o /dev/null http://localhost:3000/api/authbound/status && break; sleep 1; done
+if [ "$stream" = phone ]; then node screens.mjs "$url" "$RUNNER_TEMP/shots/$source" "$source"; exit; fi
 code=0; node browser.mjs "$url" 45000 $([ "$front" = vue ] && echo auto) || code=$?
 echo "--- server"; tail -20 server.log; echo "--- mock"; sort mock.log | uniq -c | head -20
 if [ "$source" = fixed ]; then exit $code; fi

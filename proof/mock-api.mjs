@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 const PORT = 4610;
 const stall = process.env.MOCK_STREAM === "stall";
 const started = new Map();
-const ready = (id) => Date.now() - (started.get(id) ?? 0) > 2500;
+const ready = (id) => process.env.MOCK_STREAM !== "phone" && Date.now() - (started.get(id) ?? 0) > 2500;
 const cors = (req) => ({
   "access-control-allow-origin": req.headers.origin ?? "*",
   "access-control-allow-headers": req.headers["access-control-request-headers"] ?? "*",
