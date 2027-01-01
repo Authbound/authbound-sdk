@@ -70,7 +70,13 @@ Offers take no `metadata`. Definition `metadata` is management data that wallets
 
 See `.env.example`. Verification status polling requires `AUTHBOUND_PUBLISHABLE_KEY`.
 
-Verification uses policy `pol_authbound_pension_v1` with provider `eudi`. That policy asks for Authbound's own pension credential, not the one this example issues from your project. To verify the example's credential, create a policy with `credentialDefinitionId: "pension_credential_v1"` and put its ID in `server.ts`.
+Verification needs a policy of your own project, with provider `eudi`. Issue one credential first, which creates the definition. Then create a policy with `credentialDefinitionId: "pension_credential_v1"`, in the dashboard or with `policies.create()`, and set its ID:
+
+```env
+AUTHBOUND_PENSION_POLICY_ID=pol_...
+```
+
+Without it, issuing works and starting a verification answers with a message that names the setting.
 
 ### API environment
 
