@@ -31,6 +31,9 @@ const SENSITIVE_TEXT_PATTERNS = [
   sensitiveAssignmentPattern("credential[_-]?offer(?:[_-]?uri)?"),
   sensitiveAssignmentPattern("pre[_-]?authorized[_-]?code"),
   sensitiveAssignmentPattern("tx[_-]?code"),
+  sensitiveAssignmentPattern("password"),
+  // The password in an address such as postgres://user:password@host
+  /(?<=:\/\/[^\s:/@]*:)[^\s/@]+(?=@)/g,
   new RegExp(
     `\\b[A-Za-z0-9._~-]*${SENSITIVE_IDENTIFIER_PATTERN}[A-Za-z0-9._~-]*\\b`,
     "gi"
@@ -145,7 +148,7 @@ export function sanitizeError(error: unknown, debug = false): SanitizedError {
     code: "INTERNAL_ERROR",
   };
 
-  if (!(error instanceof Error)) {
+  if (!(error instanceof Error) || error instanceof AppCallbackError) {
     return defaultError;
   }
 
@@ -251,14 +254,72 @@ function describeClientError(
   };
 }
 
+/** An error in a callback of the app. Only the log says what it was. */
+class AppCallbackError extends Error {
+  readonly callback: string;
+
+  constructor(callback: string, cause: unknown) {
+    super("An error occurred", { cause });
+    this.name = "AppCallbackError";
+    this.callback = callback;
+  }
+}
+
+/**
+ * Calls a callback of the app, when there is one. Its error belongs in the
+ * app's own log and never in an answer. An `AuthboundClientError` passes as it
+ * is: with it a callback can refuse a request.
+ */
+export function runAppCallback<Args extends unknown[], T>(
+  name: string,
+  callback: (...args: Args) => T | Promise<T>,
+  ...args: Args
+): Promise<T>;
+export function runAppCallback<Args extends unknown[], T>(
+  name: string,
+  callback: ((...args: Args) => T | Promise<T>) | undefined,
+  ...args: Args
+): Promise<T | undefined>;
+export async function runAppCallback<Args extends unknown[], T>(
+  name: string,
+  callback: ((...args: Args) => T | Promise<T>) | undefined,
+  ...args: Args
+): Promise<T | undefined> {
+  try {
+    return await callback?.(...args);
+  } catch (error) {
+    if (error instanceof Error && error.name === "AuthboundClientError") {
+      throw error;
+    }
+    throw new AppCallbackError(name, error);
+  }
+}
+
+function describeAppError(error: unknown): Record<string, unknown> | undefined {
+  if (!(error instanceof AppCallbackError)) {
+    return;
+  }
+  const { callback, cause } = error;
+  return {
+    callback,
+    ...(cause instanceof Error
+      ? {
+          name: redactSensitiveText(cause.name),
+          message: redactSensitiveText(cause.message),
+        }
+      : { message: redactSensitiveText(String(cause)) }),
+  };
+}
+
 /**
  * Log error with appropriate detail level.
  * In production, logs minimal info. In debug mode, logs full details.
  */
 export function logError(error: unknown, context: string, debug = false): void {
-  const clientError = describeClientError(error);
+  const described = describeAppError(error) ?? describeClientError(error);
   if (debug) {
-    const sanitized = { ...sanitizeError(error, true), ...clientError };
+    const source = error instanceof AppCallbackError ? error.cause : error;
+    const sanitized = { ...sanitizeError(source, true), ...described };
     console.error(`[Authbound] ${context}:`, sanitized);
     const stack =
       sanitized.details &&
@@ -275,7 +336,7 @@ export function logError(error: unknown, context: string, debug = false): void {
     const sanitized = sanitizeError(error, false);
     console.error(
       `[Authbound] ${context}:`,
-      clientError ?? { message: sanitized.message, code: sanitized.code }
+      described ?? { message: sanitized.message, code: sanitized.code }
     );
   }
 }

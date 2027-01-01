@@ -361,6 +361,10 @@ The handlers verify the `X-Authbound-Signature` header against the raw body
 with `webhookSecret`. To verify it yourself, pass `validateWebhookSignature`
 (see Webhook Security below).
 
+When one of your callbacks throws, the handler answers `500` without the
+details. Your server log names the callback, and the name and message of the
+error, with keys and tokens replaced by `[redacted]`.
+
 An endpoint subscribed to `issuance.failed` receives it when a credential
 issuance ends `failed`. The handlers acknowledge it and pass it to
 `onIssuanceFailed`, never to `onWebhook`, `onVerified` or `onFailed`. Its

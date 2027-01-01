@@ -44,6 +44,7 @@ import {
   parseWebhookEvent,
   redactSensitiveText,
   resolveApiUrl,
+  runAppCallback,
   toBrowserVerificationResponse,
   toVerifiedSessionFinalization,
   verifyWebhookSignatureDetailed,
@@ -712,7 +713,12 @@ export function createVerificationRoute(
 
       // Transform request if provided
       if (transformRequest) {
-        body = await transformRequest(request, body);
+        body = await runAppCallback(
+          "transformRequest",
+          transformRequest,
+          request,
+          body
+        );
       }
       body.policyId = policyId;
 
@@ -798,7 +804,11 @@ export function createVerificationRoute(
 
       // Apply custom transform on top of mapped response
       if (transformResponse) {
-        responseData = await transformResponse(responseData);
+        responseData = await runAppCallback(
+          "transformResponse",
+          transformResponse,
+          responseData
+        );
       }
 
       if (debug) {
@@ -1272,30 +1282,22 @@ export function createWebhookRoute(
       }
 
       if (event.type === "issuance.failed") {
-        if (onIssuanceFailed) {
-          await onIssuanceFailed(event);
-        }
+        await runAppCallback("onIssuanceFailed", onIssuanceFailed, event);
         return NextResponse.json({ received: true });
       }
 
       // Call event handler
-      if (onEvent) {
-        await onEvent(event);
-      }
+      await runAppCallback("onEvent", onEvent, event);
 
       // Call specific handlers
       switch (event.type) {
         case "verification.completed":
-          if (onVerified) {
-            await onVerified(event);
-          }
+          await runAppCallback("onVerified", onVerified, event);
           break;
         case "verification.failed":
         case "verification.canceled":
         case "verification.expired":
-          if (onFailed) {
-            await onFailed(event);
-          }
+          await runAppCallback("onFailed", onFailed, event);
           break;
         default:
           break;
@@ -1706,7 +1708,7 @@ export function createSessionRoute(
       }
 
       const userRef = getUserRef
-        ? await getUserRef(request)
+        ? await runAppCallback("getUserRef", getUserRef, request)
         : pendingVerification.userRef;
       if (userRef !== pendingVerification.userRef) {
         return NextResponse.json(

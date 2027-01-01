@@ -48,6 +48,7 @@ export {
   createSafeErrorResponse,
   logError,
   redactSensitiveText,
+  runAppCallback,
   type SanitizedError,
   sanitizeError,
 } from "./core/error-utils";
