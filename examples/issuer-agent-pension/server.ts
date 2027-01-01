@@ -53,7 +53,7 @@ class DemoRequestError extends Error {
   }
 }
 
-const pensionCredentialDefinitionId = "pension-credential";
+const pensionCredentialDefinitionId = "pension_credential_v1";
 const pensionVerificationPolicyId = "pol_authbound_pension_v1";
 const verificationSessionTtlMs = 15 * 60 * 1000;
 const terminalVerificationStatuses = new Set([
