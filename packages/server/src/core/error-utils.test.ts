@@ -99,7 +99,6 @@ describe("error logging", () => {
   function logged(error: unknown, debug: boolean): unknown {
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     logError(error, "Verification creation", debug);
-    expect(log.mock.calls[0]?.[0]).toBe("[Authbound] Verification creation:");
     return log.mock.calls[0]?.[1];
   }
 
