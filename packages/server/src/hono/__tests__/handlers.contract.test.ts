@@ -349,7 +349,6 @@ describe("Hono Authbound app contract", () => {
         "Content-Type": "application/json",
         host: "app.example.com",
         origin: "https://app.example.com",
-        "sec-fetch-site": "same-origin",
         "x-forwarded-proto": "https",
       },
       body: JSON.stringify({
