@@ -342,10 +342,15 @@ The session records the policy ID from the result token:
 `getVerificationFromCookie` and `getVerificationFromToken` return it as
 `policyId`. Sessions set before this version have none.
 
-Set `allowedOrigins` to your public app origin when the route runs behind a
-proxy or container URL. If you want the SDK to derive the public origin from
-`Forwarded` or `X-Forwarded-*` headers instead, set `trustProxy: true` only when
-those headers are supplied by infrastructure you control.
+The session route accepts a browser request that carries a valid `Origin` and
+`Sec-Fetch-Site: same-origin`, so an app served over HTTPS behind a proxy or
+container URL needs no extra setting in current browsers. A request without
+`Sec-Fetch-Site` is checked against the origin the route sees: older browsers do
+not send it, and browsers leave it out on plain HTTP pages other than localhost.
+For those, set `allowedOrigins` to your public app origin; when it is set, only
+the listed origins are accepted. If you want the SDK to derive the public origin
+from `Forwarded` or `X-Forwarded-*` headers instead, set `trustProxy: true` only
+when those headers are supplied by infrastructure you control.
 
 Express apps must preserve the raw JSON body before mounting the Authbound
 router so webhook signatures are verified against the exact payload bytes:
