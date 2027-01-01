@@ -151,8 +151,8 @@ test("release checklist blocks tagging until backend-first staging proof is reco
   );
 
   assert.match(release, /backend[\s\S]*deployed to staging/i);
-  assert.match(release, /deployed smoke/i);
-  assert.match(release, /SDK 0\.2\.2[\s\S]*request compatibility/i);
+  assert.match(release, /deployed\s+smoke/i);
+  assert.match(release, /last published SDK[\s\S]*request compatibility/i);
   assert.match(release, /release candidate[\s\S]*lifecycle/i);
   assert.match(release, /record[\s\S]*staging evidence/i);
 });

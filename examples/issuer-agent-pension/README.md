@@ -12,7 +12,7 @@ A small Node example that issues and verifies pension credential fixtures using 
 | `pensioncredential-rehabilitation.json` | `kuki` | KUKI |
 | `pensioncredential-rehabilitation-expired.json` | `kuki-expired` | KUKI (ended) |
 
-All options use one Authbound credential definition: `pension-credential`, VCT `urn:vc:authbound:pension:1.0`. The selected slug only chooses which JSON fixture is issued.
+All options use one Authbound credential definition, `pension_credential_v1`. It has no `vct`, so Authbound gives it a URL under your project's issuer. Its claims are typed to match the fixtures: `birth_date`, `startDate` and `endDate` are `date` claims and `provisional` is a `boolean`. The selected slug only chooses which JSON fixture is issued.
 
 ## Start
 
@@ -37,7 +37,7 @@ For phone testing, open the same port on your computer's LAN IP, for example `ht
 
 `pension-flow.ts` contains the SDK calls you would copy into your own backend:
 
-- `createPensionCredentialDefinition` reuses the known published pension definition, publishes only this demo's known complete draft, or creates it only when Authbound returns the typed credential-definition not-found error.
+- `createPensionCredentialDefinition` reuses the published pension definition, or creates it with localized `display` entries when Authbound returns the typed credential-definition not-found error. Creating a definition publishes it at once.
 - `createPensionCredentialOffer` creates an OpenID4VCI wallet offer from a JSON pension credential fixture.
 - `createPensionVerificationRequest` creates an EUDI verification request for the pension policy.
 - `getPensionVerificationStatus` polls verification status with the client token.
@@ -53,13 +53,9 @@ For verification, configure a policy in Authbound first, then call `authbound.ve
 
 The JSON fixtures, credential selector, QR rendering, and in-memory `Map` session store are demo-only. A production service would load credential data from its own database, keep policy and credential definition IDs in configuration, and store verification sessions in durable server-side storage.
 
-This example owns the exact complete `pension-credential` definition. Its recovery helper can publish that known draft with `publish:pension-credential:v1`; it never lists drafts or bulk-publishes discovered definitions. An archived definition is not reusable: create a new credential-definition ID and VCT version.
+An archived definition stops the example: create a new credential-definition ID instead. The example reuses a published definition as it is and does not compare it with its own.
 
-`authbound.issuer.credentialDefinitions.create()` creates and returns a published definition. For intentional staging, call `authbound.issuer.credentialDefinitions.createDraft()` and inspect the owned draft before calling `authbound.issuer.credentialDefinitions.publish()`. Published definitions are immutable, so every change requires a new credential-definition ID and VCT version.
-
-On a customer-controlled deployment, `create()` takes localized `display` entries instead of `title` and `rendering`; see [Customer-controlled deployments](../../packages/server/README.md#customer-controlled-deployments).
-
-`metadata` is authenticated management metadata, not wallet-discoverable issuer or credential metadata. `rendering` supports only six-digit colors and Authbound-owned presets; it does not accept arbitrary SVG, HTML, CSS, or customer templates.
+Offers take no `metadata`. Definition `metadata` is management data that wallets never see; keep secrets and personal data out of display names, claim labels and metadata.
 
 ## Routes
 
@@ -74,7 +70,13 @@ On a customer-controlled deployment, `create()` takes localized `display` entrie
 
 See `.env.example`. Verification status polling requires `AUTHBOUND_PUBLISHABLE_KEY`.
 
-Verification uses policy `pol_authbound_pension_v1` with provider `eudi`.
+Verification needs a policy of your own project, with provider `eudi`. Issue one credential first, which creates the definition. Then create a policy with `credentialDefinitionId: "pension_credential_v1"`, in the dashboard or with `policies.create()`, and set its ID:
+
+```env
+AUTHBOUND_PENSION_POLICY_ID=pol_...
+```
+
+Without it, issuing works and starting a verification answers with a message that names the setting.
 
 ### API environment
 
@@ -86,7 +88,7 @@ environment. See `.env.example` for the Authbound staging URL. Keep
 
 Run this example with its workspace SDK dependencies: `package.json` uses
 `workspace:*`, so `@authbound/server` resolves to the SDK source in this checkout,
-currently ahead of 0.6.0, and not necessarily the version published on npm.
+which can be ahead of the version published on npm.
 When building outside this workspace, pin an SDK release that includes
 credential-definition lifecycle operations.
 
