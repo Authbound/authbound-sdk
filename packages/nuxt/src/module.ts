@@ -92,12 +92,15 @@ export interface ModuleOptions {
   sessionMode?: "sdk" | "manual";
 
   /**
-   * Authbound secret key used by server routes.
+   * Authbound secret key used by server routes. Leave it out and set
+   * `AUTHBOUND_SECRET_KEY` where the server runs: Nuxt writes a value given
+   * here into the built server.
    */
   apiKey?: string;
 
   /**
-   * Application secret used to verify local session cookies.
+   * Application secret used to verify local session cookies. Leave it out and
+   * set `AUTHBOUND_SESSION_SECRET` where the server runs.
    */
   sessionSecret?: string;
 
@@ -135,7 +138,8 @@ export interface ModuleOptions {
   cookieName?: string;
 
   /**
-   * Webhook signing secret.
+   * Webhook signing secret. Leave it out and set `AUTHBOUND_WEBHOOK_SECRET`
+   * where the server runs.
    */
   webhookSecret?: string;
 
@@ -172,6 +176,36 @@ declare module "@nuxt/schema" {
   interface NuxtOptions {
     authbound?: ModuleOptions;
   }
+}
+
+/** The secret options, each with the variables the running server reads. */
+const SECRET_VARIABLES = {
+  apiKey: ["AUTHBOUND_SECRET_KEY", "NUXT_AUTHBOUND_API_KEY"],
+  sessionSecret: ["AUTHBOUND_SESSION_SECRET", "NUXT_AUTHBOUND_SESSION_SECRET"],
+  webhookSecret: ["AUTHBOUND_WEBHOOK_SECRET", "NUXT_AUTHBOUND_WEBHOOK_SECRET"],
+};
+
+/**
+ * The value of a secret option for the runtime config, which Nuxt writes into
+ * the built server. A secret the server can read from the environment itself
+ * stays out of the build. The empty string keeps it overridable at start.
+ */
+function secretForBuild(
+  options: ModuleOptions,
+  name: keyof typeof SECRET_VARIABLES,
+  dev: boolean
+): string {
+  const value = options[name];
+  const variables = SECRET_VARIABLES[name];
+  if (!value || variables.some((variable) => process.env[variable] === value)) {
+    return "";
+  }
+  if (!dev) {
+    console.warn(
+      `[Authbound] The value of authbound.${name} is written into the built server. Leave the option out of nuxt.config and set ${variables[0]} where the server runs.`
+    );
+  }
+  return value;
 }
 
 // ============================================================================
@@ -245,13 +279,11 @@ export default defineNuxtModule<ModuleOptions>({
       policyId: options.policyId,
       ...(options.provider ? { provider: options.provider } : {}),
       providerOptions: options.providerOptions,
-      apiKey: options.apiKey ?? process.env.AUTHBOUND_SECRET_KEY,
-      sessionSecret:
-        options.sessionSecret ?? process.env.AUTHBOUND_SESSION_SECRET,
+      apiKey: secretForBuild(options, "apiKey", nuxt.options.dev),
+      sessionSecret: secretForBuild(options, "sessionSecret", nuxt.options.dev),
       allowedOrigins: options.allowedOrigins,
       trustProxy: options.trustProxy,
-      webhookSecret:
-        options.webhookSecret ?? process.env.AUTHBOUND_WEBHOOK_SECRET,
+      webhookSecret: secretForBuild(options, "webhookSecret", nuxt.options.dev),
       webhookTolerance: options.webhookTolerance,
       publicRoutes: options.publicRoutes,
       protectedRoutes: options.protectedRoutes,
