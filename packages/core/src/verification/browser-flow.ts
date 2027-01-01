@@ -65,6 +65,9 @@ export interface BrowserVerificationFlowController {
   dispose: () => void;
 }
 
+/** Waits between tries to finish the session, 6 seconds in all. */
+const FINALIZE_RETRY_DELAYS_MS = [500, 1500, 4000];
+
 function terminalStatusError(status: VerificationUiStatus): AuthboundError {
   if (status === "timeout") {
     return new AuthboundError("wallet_timeout", "Verification timed out.");
@@ -251,9 +254,39 @@ export function createBrowserVerificationFlow(
     return true;
   }
 
+  /**
+   * The wallet has already approved, so one lost request must not make the
+   * person start over. A mistake in the server's settings (500) fails at once.
+   */
+  async function finalizeWithRetry(
+    verificationId: VerificationId,
+    clientToken: ClientToken,
+    revision: number
+  ): Promise<void> {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        await client.finalizeVerification(verificationId, clientToken);
+        return;
+      } catch (cause) {
+        const error = AuthboundError.from(cause);
+        const delay = FINALIZE_RETRY_DELAYS_MS[attempt];
+        const mayPass = error.retryable && error.code !== "internal_error";
+        if (!mayPass || delay === undefined) {
+          throw error;
+        }
+        client.log("Finishing the session failed, trying again:", error);
+        await new Promise((resolve) => setTimeout(resolve, delay));
+        if (revision !== operationRevision) {
+          throw error;
+        }
+      }
+    }
+  }
+
   async function finalizeOnce(
     verificationId: VerificationId,
-    clientToken: ClientToken
+    clientToken: ClientToken,
+    revision: number
   ): Promise<void> {
     if (sessionMode === "manual") {
       return;
@@ -265,7 +298,7 @@ export function createBrowserVerificationFlow(
 
     finalizedVerificationIds.add(verificationId);
     try {
-      await client.finalizeVerification(verificationId, clientToken);
+      await finalizeWithRetry(verificationId, clientToken, revision);
     } catch (error) {
       finalizedVerificationIds.delete(verificationId);
       throw AuthboundError.from(error);
@@ -288,7 +321,7 @@ export function createBrowserVerificationFlow(
     if (event.status === "verified") {
       cleanup();
       try {
-        await finalizeOnce(verificationId, clientToken);
+        await finalizeOnce(verificationId, clientToken, revision);
       } catch (error) {
         if (!isCurrent()) {
           return;

@@ -205,6 +205,80 @@ describe("createBrowserVerificationFlow", () => {
     expect(flow.getState()).toMatchObject({ status: "verified" });
   });
 
+  it("finishes the session again after an answer that may pass", async () => {
+    const { client, emitStatus } = createClientStub();
+    client.finalizeVerification = vi
+      .fn()
+      .mockRejectedValueOnce(
+        new AuthboundError("verification_invalid_state", "Failed to fetch", {
+          retryable: true,
+        })
+      )
+      .mockRejectedValueOnce(
+        new AuthboundError("gateway_unavailable", undefined, {
+          statusCode: 503,
+        })
+      )
+      .mockResolvedValue({});
+    const flow = createBrowserVerificationFlow({ client });
+    await flow.start();
+
+    emitStatus({
+      type: "status",
+      status: "verified",
+      timestamp: "2026-05-15T12:00:05.000Z",
+    });
+    await vi.advanceTimersByTimeAsync(3000);
+
+    expect(flow.getState().status).toBe("verified");
+    expect(client.finalizeVerification).toHaveBeenCalledTimes(3);
+  });
+
+  it("gives up on the session after a few tries, or at once on a refusal", async () => {
+    const offline = new AuthboundError("network_error");
+    const refused = new AuthboundError("session_origin_forbidden");
+    for (const [error, calls] of [
+      [offline, 4],
+      [refused, 1],
+    ] as const) {
+      const { client, emitStatus } = createClientStub();
+      client.finalizeVerification = vi.fn().mockRejectedValue(error);
+      const flow = createBrowserVerificationFlow({ client });
+      await flow.start();
+
+      emitStatus({
+        type: "status",
+        status: "verified",
+        timestamp: "2026-05-15T12:00:05.000Z",
+      });
+      await vi.advanceTimersByTimeAsync(20_000);
+
+      expect(flow.getState()).toMatchObject({ status: "error", error });
+      expect(client.finalizeVerification).toHaveBeenCalledTimes(calls);
+    }
+  });
+
+  it("stops trying when the person starts again", async () => {
+    const { client, emitStatus } = createClientStub();
+    client.finalizeVerification = vi
+      .fn()
+      .mockRejectedValue(new AuthboundError("network_error"));
+    const flow = createBrowserVerificationFlow({ client });
+    await flow.start();
+
+    emitStatus({
+      type: "status",
+      status: "verified",
+      timestamp: "2026-05-15T12:00:05.000Z",
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    flow.reset();
+    await vi.advanceTimersByTimeAsync(20_000);
+
+    expect(client.finalizeVerification).toHaveBeenCalledTimes(1);
+    expect(flow.getState().status).toBe("idle");
+  });
+
   it("does not finalize in manual session mode", async () => {
     const { client, emitStatus } = createClientStub();
     const flow = createBrowserVerificationFlow({
