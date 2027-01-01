@@ -70,6 +70,6 @@ if (!expectFixed) {
     check(`${mode} getStatus: no signed result material returned`, !/result_?token|claims|e30\./i.test(out.error ? "" : text));
   }
 }
-await setMode("plain");
+await setMode("plain");  // sse stays on
 console.log(`RESULT [server] ${fails} failure(s)`);
 process.exit(fails ? 1 : 0);

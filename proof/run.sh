@@ -79,7 +79,7 @@ else
     if grep -q "shown=false session=false" last.txt; then echo "EXPECTED: the published 0.6.0 fails here (sse=$s)"; else echo "::error::0.6.0 verified with unknown fields (sse=$s)"; fails=$((fails+1)); fi
   done
 fi
-mode plain
+mode plain on
 echo "--- server log: $(wc -l <server.log) lines"; cat server.log | tail -60
 if grep -qi qamark7f3c91 server.log; then echo "FAIL the server log holds the marker"; grep -i qamark7f3c91 server.log | head -5; fails=$((fails+1)); else echo "PASS no marker in the server log"; fi
 grep -q "(marked)" mock.log && echo "INFO the stand-in sent marked stream events: $(grep -c '(marked)' mock.log)"
