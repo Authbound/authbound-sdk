@@ -337,13 +337,19 @@ function signedResult(verificationId: string): SignedVerificationResult {
 const pensionClaims = { pension: { typeCode: "KE" } };
 const pensionClaimsSalt = "pension_claims_salt";
 const resultIssuer = "https://api.authbound.test";
+const projectId = "project_test";
 const resultSigner = generateKeyPairSync("ec", { namedCurve: "P-256" });
 const forgingSigner = generateKeyPairSync("ec", { namedCurve: "P-256" });
 
 // An ES256 result token, as Authbound signs it, over the claims digest.
 function resultTokenFor(
   claims: Record<string, unknown>,
-  overrides: { sub?: string; exp?: number; signer?: typeof resultSigner } = {}
+  overrides: {
+    sub?: string;
+    aud?: string;
+    exp?: number;
+    signer?: typeof resultSigner;
+  } = {}
 ) {
   const claimsSha256 = createHash("sha256")
     .update(JSON.stringify({ claims, salt: pensionClaimsSalt }))
@@ -354,6 +360,7 @@ function resultTokenFor(
   const signingInput = `${encode({ alg: "ES256", kid: "result-1" })}.${encode({
     iss: resultIssuer,
     sub: overrides.sub ?? "vrf_claims",
+    aud: overrides.aud ?? projectId,
     iat: now,
     exp: overrides.exp ?? now + 3600,
     status: "verified",
@@ -423,6 +430,7 @@ describe("issuer-agent-pension example", () => {
     delete process.env.AUTHBOUND_API_URL;
     delete process.env.AUTHBOUND_SECRET_KEY;
     delete process.env.AUTHBOUND_PUBLISHABLE_KEY;
+    delete process.env.AUTHBOUND_PROJECT_ID;
   });
 
   it("loads pension type codes from JSON fixtures", async () => {
@@ -972,6 +980,7 @@ describe("issuer-agent-pension example", () => {
 
   it("returns claims only when a verified result token commits to them", async () => {
     process.env.AUTHBOUND_PUBLISHABLE_KEY = "pk_test_123";
+    process.env.AUTHBOUND_PROJECT_ID = projectId;
     const now = Math.floor(Date.now() / 1000);
 
     for (const [name, claims, resultToken, expectedStatus] of [
@@ -992,6 +1001,12 @@ describe("issuer-agent-pension example", () => {
         "another verification",
         pensionClaims,
         resultTokenFor(pensionClaims, { sub: "vrf_other" }),
+        502,
+      ],
+      [
+        "another project",
+        pensionClaims,
+        resultTokenFor(pensionClaims, { aud: "project_other" }),
         502,
       ],
       [

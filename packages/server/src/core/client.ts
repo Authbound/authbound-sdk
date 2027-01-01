@@ -2529,8 +2529,8 @@ class CredentialDefinitionsApi {
   }
 
   /**
-   * Hosted deployments update a draft; customer-controlled deployments write
-   * a new published version, so the result can be in either lifecycle state.
+   * Publishes a new version of the definition. An older API deployment that
+   * still has drafts can return a draft.
    */
   async update(
     credentialDefinitionId: string,
