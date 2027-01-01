@@ -4,9 +4,8 @@ import {
   VerificationFailureCodeSchema,
 } from "../types/verification-contract";
 
-export function assertBrowserSafeStatusPayload(
-  data: Record<string, unknown>
-): void {
+/** A browser status answer never carries signed result material. */
+export function assertNoSignedResult(data: Record<string, unknown>): void {
   const forbiddenFields = [
     "result_token",
     "resultToken",
@@ -23,6 +22,12 @@ export function assertBrowserSafeStatusPayload(
       );
     }
   }
+}
+
+export function assertBrowserSafeStatusPayload(
+  data: Record<string, unknown>
+): void {
+  assertNoSignedResult(data);
 
   if (
     typeof data.status === "string" &&

@@ -335,10 +335,36 @@ describe("AuthboundClient verifications API", () => {
     });
   });
 
-  it("rejects read responses that leak create-only client tokens", async () => {
+  it("drops fields a read response adds later, including a client token", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => jsonResponse(verificationResponse))
+      vi.fn(async () =>
+        jsonResponse({
+          ...verificationResponse,
+          added_later: "top",
+          client_action: {
+            ...verificationReadResponse.client_action,
+            added_later: "nested",
+          },
+        })
+      )
+    );
+
+    const verification = await createClient().verifications.get("vrf_123");
+
+    expect(verification.id).toBe("vrf_123");
+    expect(verification).not.toHaveProperty("clientToken");
+    expect(verification).not.toHaveProperty("client_token");
+    expect(verification).not.toHaveProperty("added_later");
+    expect(verification.clientAction).not.toHaveProperty("added_later");
+  });
+
+  it("refuses a read response whose known field has a wrong value", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse({ ...verificationReadResponse, env_mode: "staging" })
+      )
     );
 
     await expect(
@@ -913,7 +939,7 @@ describe("AuthboundClient verifications API", () => {
     });
   });
 
-  it("rejects client-token status responses that leak signed result material", async () => {
+  it("drops signed result material from client-token status responses", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () =>
@@ -927,27 +953,25 @@ describe("AuthboundClient verifications API", () => {
       )
     );
 
-    await expect(
-      createClient().verifications.getStatus("vrf_123", {
+    const statuses = [
+      await createClient().verifications.getStatus("vrf_123", {
         clientToken: "client_token_123",
         publishableKey,
-      })
-    ).rejects.toMatchObject({
-      message: "Invalid response from API",
-      code: "INVALID_RESPONSE",
-    });
-
-    await expect(
-      getVerificationStatus({
+      }),
+      await getVerificationStatus({
         apiUrl,
         verificationId: "vrf_123",
         clientToken: "client_token_123",
         publishableKey,
-      })
-    ).rejects.toMatchObject({
-      message: "Invalid response from API",
-      code: "INVALID_RESPONSE",
-    });
+      }),
+    ];
+
+    for (const status of statuses) {
+      expect(status).toMatchObject({ id: "vrf_123", status: "verified" });
+      for (const field of ["resultToken", "result_token", "assertions"]) {
+        expect(status).not.toHaveProperty(field);
+      }
+    }
   });
 
   it("provides standalone verification helpers without session naming", async () => {

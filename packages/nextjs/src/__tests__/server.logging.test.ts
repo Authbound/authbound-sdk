@@ -887,6 +887,65 @@ describe("Next.js server debug logging", () => {
     });
   });
 
+  it("answers 502 when the status answer is empty", async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => null,
+    }) as typeof fetch;
+
+    const handler = createStatusRoute({
+      gatewayUrl: "https://api.authbound.io",
+      publishableKey: "pk_test_configured",
+    });
+
+    const statusResponse = await handler(
+      new Request(
+        "https://playground.authbound.io/api/authbound/status/vrf_123",
+        { headers: { Authorization: "Bearer client_token_123" } }
+      ) as never,
+      { params: Promise.resolve({ verificationId: "vrf_123" }) }
+    );
+
+    expect(statusResponse.status).toBe(502);
+  });
+
+  it("drops status fields it does not know before answering the browser", async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        object: "verification_status",
+        id: "vrf_123",
+        status: "processing",
+        client_token: "client_token_secret",
+        added_later: { nested: true },
+      }),
+    }) as typeof fetch;
+
+    const handler = createStatusRoute({
+      gatewayUrl: "https://api.authbound.io",
+      publishableKey: "pk_test_configured",
+    });
+
+    const statusResponse = await handler(
+      new Request(
+        "https://playground.authbound.io/api/authbound/status/vrf_123",
+        {
+          headers: {
+            Authorization: "Bearer client_token_123",
+          },
+        }
+      ) as never,
+      { params: Promise.resolve({ verificationId: "vrf_123" }) }
+    );
+
+    expect(statusResponse.status).toBe(200);
+    await expect(statusResponse.json()).resolves.toEqual({
+      object: "verification_status",
+      id: "vrf_123",
+      status: "processing",
+    });
+  });
+
   it("uses the configured publishable key over environment variables", async () => {
     const originalNextPublicPk = process.env.NEXT_PUBLIC_AUTHBOUND_PK;
     process.env.NEXT_PUBLIC_AUTHBOUND_PK = "pk_test_from_env";

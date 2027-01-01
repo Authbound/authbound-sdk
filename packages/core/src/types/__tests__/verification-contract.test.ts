@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { VerificationClaimsSchema } from "../verification";
 import {
   PublicCreateVerificationResponseSchema,
+  PublicVerificationListSchema,
   PublicVerificationSchema,
   PublicVerificationStatusSnapshotSchema,
   SignedVerificationResultSchema,
@@ -177,7 +178,7 @@ describe("public verification contract security invariants", () => {
     ).toBe(false);
   });
 
-  it("accepts return_url on create responses and status snapshots only", () => {
+  it("keeps return_url on create responses and status snapshots only", () => {
     const returnUrl = "https://app.example.com/verified";
 
     expect(
@@ -196,11 +197,11 @@ describe("public verification contract security invariants", () => {
       }).success
     ).toBe(true);
     expect(
-      PublicVerificationSchema.safeParse({
+      PublicVerificationSchema.parse({
         ...activeVerification,
         return_url: returnUrl,
-      }).success
-    ).toBe(false);
+      })
+    ).not.toHaveProperty("return_url");
   });
 
   const verifiedResult = {
@@ -232,13 +233,13 @@ describe("public verification contract security invariants", () => {
     }
   });
 
-  it("result schema rejects assertions", () => {
+  it("result schema drops assertions", () => {
     expect(
-      SignedVerificationResultSchema.safeParse({
+      SignedVerificationResultSchema.parse({
         ...verifiedResult,
         assertions: { age_over_18: true },
-      }).success
-    ).toBe(false);
+      })
+    ).not.toHaveProperty("assertions");
   });
 
   it("result schema delivers claims and claims_salt together only while available", () => {
@@ -286,6 +287,136 @@ describe("public verification contract security invariants", () => {
         ...verifiedResult,
         status: "failed",
         failure_code: "policy_not_satisfied",
+      }).success
+    ).toBe(false);
+  });
+});
+
+describe("fields the API adds later", () => {
+  const listed = {
+    object: "list",
+    data: [activeVerification],
+    has_more: false,
+    next_cursor: null,
+  } as const;
+  const statusSnapshot = {
+    object: "verification_status",
+    id: "vrf_123",
+    status: "awaiting_user",
+    failure_code: null,
+    client_action: activeVerification.client_action,
+  } as const;
+  const result = {
+    verification_id: "vrf_123",
+    status: "verified",
+    result_token: "result.jwt",
+    claims_status: "none",
+  } as const;
+  const addedClientAction = {
+    ...activeVerification.client_action,
+    added_later: "nested",
+  };
+
+  it.each([
+    {
+      answer: "a verification",
+      schema: PublicVerificationSchema,
+      value: {
+        ...activeVerification,
+        added_later: "top",
+        client_action: addedClientAction,
+      },
+      nested: (parsed: Record<string, unknown>) => parsed.client_action,
+    },
+    {
+      answer: "a created verification",
+      schema: PublicCreateVerificationResponseSchema,
+      value: {
+        ...activeVerification,
+        client_token: "client_token_123",
+        added_later: "top",
+        client_action: addedClientAction,
+      },
+      nested: (parsed: Record<string, unknown>) => parsed.client_action,
+    },
+    {
+      answer: "a verification list",
+      schema: PublicVerificationListSchema,
+      value: {
+        ...listed,
+        added_later: "top",
+        data: [{ ...activeVerification, added_later: "nested" }],
+      },
+      nested: (parsed: Record<string, unknown>) =>
+        (parsed.data as unknown[])[0],
+    },
+    {
+      answer: "a status snapshot",
+      schema: PublicVerificationStatusSnapshotSchema,
+      value: {
+        ...statusSnapshot,
+        added_later: "top",
+        client_action: addedClientAction,
+      },
+      nested: (parsed: Record<string, unknown>) => parsed.client_action,
+    },
+    {
+      answer: "a signed result",
+      schema: SignedVerificationResultSchema,
+      value: { ...result, added_later: "top" },
+      nested: undefined,
+    },
+  ])("accepts $answer and drops fields it does not know", ({
+    schema,
+    value,
+    nested,
+  }) => {
+    const parsed = schema.parse(value) as Record<string, unknown>;
+
+    expect(parsed).not.toHaveProperty("added_later");
+    if (nested) {
+      expect(nested(parsed)).toBeDefined();
+      expect(nested(parsed)).not.toHaveProperty("added_later");
+    }
+  });
+
+  it("drops a client token from a status snapshot", () => {
+    expect(
+      PublicVerificationStatusSnapshotSchema.parse({
+        ...statusSnapshot,
+        client_token: "client_token_123",
+      })
+    ).not.toHaveProperty("client_token");
+  });
+
+  it("still refuses a known field with a wrong value", () => {
+    expect(
+      PublicVerificationSchema.safeParse({
+        ...activeVerification,
+        added_later: "top",
+        env_mode: "staging",
+      }).success
+    ).toBe(false);
+    expect(
+      PublicVerificationSchema.safeParse({
+        ...activeVerification,
+        client_action: { ...addedClientAction, kind: "bluetooth" },
+      }).success
+    ).toBe(false);
+    expect(
+      PublicVerificationListSchema.safeParse({ ...listed, has_more: "no" })
+        .success
+    ).toBe(false);
+    expect(
+      PublicVerificationStatusSnapshotSchema.safeParse({
+        ...statusSnapshot,
+        status: "done",
+      }).success
+    ).toBe(false);
+    expect(
+      SignedVerificationResultSchema.safeParse({
+        ...result,
+        result_token: undefined,
       }).success
     ).toBe(false);
   });

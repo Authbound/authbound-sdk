@@ -43,6 +43,12 @@ a new API contract revision, so a self-hosted API must serve it.
   own "signal is aborted without reason".
 - When the API refuses a request, the server log names the API's own code,
   message and request ID instead of `INTERNAL_ERROR`.
+- `core`, `server`: verification, status, result and credential definition
+  answers drop fields the SDK does not know instead of refusing the whole
+  answer, so fields the API adds later no longer break installed SDKs. Known
+  fields, requests, station answers and error details are still checked
+  strictly, and the browser SDK and the Next.js status route still refuse
+  signed result material in a status answer.
 - The error classes of `@authbound/server` are the same in every entry point, so
   `instanceof` works across `@authbound/server`, `/next`, `/express`, `/hono`
   and `/edge`, and `verifyClaimsDigest` accepts a token from `/edge`. `/next`,
