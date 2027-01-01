@@ -1745,6 +1745,7 @@ export function createSessionRoute(
         status: "VERIFIED",
         assuranceLevel: "SUBSTANTIAL",
         ageClaims: verifiedSession.ageClaims,
+        policyId: verifiedSession.policyId,
         expiresIn: cookieMaxAge,
       });
       const response = NextResponse.json({
