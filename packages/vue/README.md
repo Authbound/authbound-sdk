@@ -25,6 +25,9 @@ createApp(App)
 
 On a phone, `VerificationWall` also shows a button that opens the wallet app, because a phone cannot scan its own screen. Set `:show-deep-link="false"` to leave it out.
 
+`VerificationWall` takes its texts as `title`, `description` and `buttonText`.
+The older names `subtitle` and `startButtonText` keep working.
+
 Requires Vue 3.5.34 through 3.x. Mount the standard `@authbound/server` router on the same origin so `/api/authbound/verification` and `/api/authbound/session` are available.
 
 The default `sessionMode: "sdk"` requires the Web Locks API. Same-origin tabs serialize browser session mutations under a lock keyed by the resolved endpoint origin. For browsers or embedded webviews without `navigator.locks`, or when several origins share a parent-domain cookie, use `sessionMode: "manual"` and coordinate session creation on your server.

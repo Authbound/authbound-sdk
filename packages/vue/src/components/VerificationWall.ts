@@ -42,7 +42,12 @@ export const VerificationWall = defineComponent({
       type: String,
       default: "Identity Verification Required",
     },
-    /** Subtitle text */
+    /** Description text */
+    description: {
+      type: String,
+      default: undefined,
+    },
+    /** Another name for `description` */
     subtitle: {
       type: String,
       default:
@@ -58,7 +63,12 @@ export const VerificationWall = defineComponent({
       type: Boolean,
       default: true,
     },
-    /** Custom start button text */
+    /** Button text for starting verification */
+    buttonText: {
+      type: String,
+      default: undefined,
+    },
+    /** Another name for `buttonText` */
     startButtonText: {
       type: String,
       default: "Start Verification",
@@ -167,7 +177,7 @@ export const VerificationWall = defineComponent({
               margin: 0,
             } as CSSProperties,
           },
-          props.subtitle
+          props.description ?? props.subtitle
         ),
       ]);
 
@@ -205,7 +215,7 @@ export const VerificationWall = defineComponent({
               onClick: startVerification,
               type: "button",
             },
-            props.startButtonText
+            props.buttonText ?? props.startButtonText
           ),
         ];
       } else if (isFailed.value || status.value === "timeout") {

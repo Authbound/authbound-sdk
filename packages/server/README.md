@@ -268,19 +268,26 @@ app.use(
 
 app.use(
   "/api/authbound",
-  createAuthboundRouter({
-    apiKey: process.env.AUTHBOUND_SECRET_KEY!,
-    apiUrl: process.env.AUTHBOUND_API_URL!,
-    publishableKey: process.env.AUTHBOUND_PUBLISHABLE_KEY!,
-    secret: process.env.AUTHBOUND_SESSION_SECRET!, // Min 32 characters
-    allowedPolicies: ["pol_age_over_18_eudi_v1"], // The policies your app verifies with
-    webhookSecret: process.env.AUTHBOUND_WEBHOOK_SECRET!,
-    routes: {
-      protected: [],
-      verify: "/verify",
-      callback: "/api/authbound/callback",
+  createAuthboundRouter(
+    {
+      apiKey: process.env.AUTHBOUND_SECRET_KEY!,
+      apiUrl: process.env.AUTHBOUND_API_URL!,
+      publishableKey: process.env.AUTHBOUND_PUBLISHABLE_KEY!,
+      secret: process.env.AUTHBOUND_SESSION_SECRET!, // Min 32 characters
+      allowedPolicies: ["pol_age_over_18_eudi_v1"], // The policies your app verifies with
+      webhookSecret: process.env.AUTHBOUND_WEBHOOK_SECRET!,
+      routes: {
+        protected: [],
+        verify: "/verify",
+        callback: "/api/authbound/webhook",
+      },
     },
-  })
+    {
+      onWebhook: async (event) => {
+        await updateDatabase(event.data.object);
+      },
+    }
+  )
 );
 
 app.listen(3000);
@@ -296,27 +303,37 @@ const app = new Hono();
 
 app.route(
   "/api/authbound",
-  createAuthboundApp({
-    apiKey: process.env.AUTHBOUND_SECRET_KEY!,
-    apiUrl: process.env.AUTHBOUND_API_URL!,
-    publishableKey: process.env.AUTHBOUND_PUBLISHABLE_KEY!,
-    secret: process.env.AUTHBOUND_SESSION_SECRET!, // Min 32 characters
-    allowedPolicies: ["pol_age_over_18_eudi_v1"], // The policies your app verifies with
-    webhookSecret: process.env.AUTHBOUND_WEBHOOK_SECRET!,
-    routes: {
-      protected: [],
-      verify: "/verify",
-      callback: "/api/authbound/callback",
+  createAuthboundApp(
+    {
+      apiKey: process.env.AUTHBOUND_SECRET_KEY!,
+      apiUrl: process.env.AUTHBOUND_API_URL!,
+      publishableKey: process.env.AUTHBOUND_PUBLISHABLE_KEY!,
+      secret: process.env.AUTHBOUND_SESSION_SECRET!, // Min 32 characters
+      allowedPolicies: ["pol_age_over_18_eudi_v1"], // The policies your app verifies with
+      webhookSecret: process.env.AUTHBOUND_WEBHOOK_SECRET!,
+      routes: {
+        protected: [],
+        verify: "/verify",
+        callback: "/api/authbound/webhook",
+      },
     },
-  })
+    {
+      onWebhook: async (event) => {
+        await updateDatabase(event.data.object);
+      },
+    }
+  )
 );
 
 export default app; // On Node.js: serve(app) from @hono/node-server
 ```
 
 Both answer on `/api/authbound/verification` and `/api/authbound/session`, where
-`@authbound/react` and `@authbound/vue` look for them on the same origin. Send
-webhooks to `/api/authbound/callback`.
+`@authbound/react` and `@authbound/vue` look for them on the same origin.
+
+Send webhooks to `/api/authbound/webhook`. The router takes them there when you
+pass `onWebhook`, `onVerified`, `onFailed` or `onIssuanceFailed`. The older path
+`/api/authbound/callback` keeps working.
 
 ## Features
 

@@ -28,6 +28,10 @@ export interface VerificationWallProps {
   description?: string;
   /** Button text for starting verification */
   buttonText?: string;
+  /** Another name for `description` */
+  subtitle?: string;
+  /** Another name for `buttonText` */
+  startButtonText?: string;
   /** Callback when verification succeeds */
   onVerified?: (verification: VerificationSuccess) => void;
   /** Callback when verification fails */
@@ -241,8 +245,10 @@ function RetryButton({ onClick }: { onClick: () => void }) {
 export function VerificationWall({
   policyId,
   title = "Verification Required",
-  description = "Scan the QR code with your EU Digital Identity Wallet to verify your identity.",
-  buttonText = "Start Verification",
+  subtitle = "Scan the QR code with your EU Digital Identity Wallet to verify your identity.",
+  startButtonText = "Start Verification",
+  description = subtitle,
+  buttonText = startButtonText,
   onVerified,
   onFailed,
   verifiedContent,
