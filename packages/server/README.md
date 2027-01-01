@@ -493,6 +493,20 @@ to you from someone other than the API: within one TLS response from the API
 they add no further assurance. To verify with keys you manage yourself, use
 the standalone `verifyResultToken(token, { keys, issuer, verificationId })`.
 
+### Test Without a Phone
+
+With a test key, end a waiting verification as a wallet would. Your app gets
+the result and webhooks of a real check.
+
+```typescript
+await client.testHelpers.verifications.simulate(verificationId, {
+  outcome: "verified", // or "declined", "expired", "failed"
+});
+```
+
+It tests your integration, not a wallet: no credential, signature or issuer is
+checked. A live key is refused with `test_mode_only`.
+
 ### Hosted Verification Page
 
 When your deployment serves the hosted verification page, `create()` returns

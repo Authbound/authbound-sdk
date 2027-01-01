@@ -893,6 +893,33 @@ export interface CancelVerificationOptions {
   idempotencyKey?: string;
 }
 
+/**
+ * How a simulated wallet ends a test verification. `declined` ends it as
+ * `failed` with `user_declined`.
+ */
+export type SimulateVerificationOptions =
+  | {
+      outcome: "verified";
+      /**
+       * Claims the wallet shares, in the shape of a result's `claims`. Claims
+       * you leave out get a made-up value; `null` withholds one.
+       */
+      claims?: Record<string, unknown>;
+      failureCode?: never;
+    }
+  | { outcome: "declined" | "expired"; claims?: never; failureCode?: never }
+  | {
+      outcome: "failed";
+      claims?: never;
+      /** `presentation_invalid` when absent. */
+      failureCode?:
+        | "presentation_invalid"
+        | "policy_not_satisfied"
+        | "provider_error"
+        | "user_declined"
+        | "wallet_error";
+    };
+
 export interface GetVerificationStatusOptions {
   clientToken: string;
   publishableKey: string;
@@ -1762,6 +1789,11 @@ export class AuthboundClient {
   readonly verifications: VerificationsApi;
 
   /**
+   * Calls that work with a test key only.
+   */
+  readonly testHelpers: TestHelpersApi;
+
+  /**
    * Verification Policy APIs.
    */
   readonly policies: PoliciesApi;
@@ -1811,6 +1843,7 @@ export class AuthboundClient {
 
     // Initialize sub-APIs
     this.verifications = new VerificationsApi(this);
+    this.testHelpers = new TestHelpersApi(this);
     this.policies = new PoliciesApi(this);
     this.walletProfiles = new WalletProfilesApi(this);
     this.stations = new StationsApi(this);
@@ -2941,6 +2974,46 @@ class VerificationsApi {
       response,
       mapSignedVerificationResult
     );
+  }
+}
+
+// ============================================================================
+// Test helpers API
+// ============================================================================
+
+class TestHelpersApi {
+  readonly verifications: TestVerificationsApi;
+
+  constructor(client: AuthboundClient) {
+    this.verifications = new TestVerificationsApi(client);
+  }
+}
+
+class TestVerificationsApi {
+  constructor(private readonly client: AuthboundClient) {}
+
+  /**
+   * End a waiting test verification as a wallet would, without a phone. Your
+   * app gets the result and webhooks of a real check. No credential, signature
+   * or issuer is checked, and a live key is refused with `test_mode_only`.
+   *
+   * The returned verification has no `customerUserRef` or `metadata`; call
+   * `verifications.get()` to read them.
+   */
+  async simulate(
+    verificationId: string,
+    options: SimulateVerificationOptions
+  ): Promise<Verification> {
+    const response = await this.client.request<unknown>(
+      "POST",
+      `/v1/test-helpers/verifications/${encodePathSegment(verificationId)}/simulate`,
+      {
+        outcome: options.outcome,
+        claims: options.claims,
+        failure_code: options.failureCode,
+      }
+    );
+    return parseApiResponse(VerificationSchema, response, mapVerification);
   }
 }
 

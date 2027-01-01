@@ -1,10 +1,19 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  expectTypeOf,
+  it,
+  vi,
+} from "vitest";
 
 import {
   AuthboundClient,
   AuthboundClientError,
   createVerification,
   getVerificationStatus,
+  type SimulateVerificationOptions,
 } from "./client";
 
 const apiKey = `sk_test_${"x".repeat(32)}`;
@@ -533,6 +542,56 @@ describe("AuthboundClient verifications API", () => {
     expect(logged).not.toContain("claims_salt_secret");
 
     logSpy.mockRestore();
+  });
+
+  it.each([
+    [{ outcome: "declined" as const }, { outcome: "declined" }],
+    [
+      { outcome: "verified" as const, claims: { age_over_18: null } },
+      { outcome: "verified", claims: { age_over_18: null } },
+    ],
+    [
+      { outcome: "failed" as const, failureCode: "wallet_error" as const },
+      { outcome: "failed", failure_code: "wallet_error" },
+    ],
+  ])("simulates a wallet on a test verification: %j", async (options, body) => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({
+        ...verificationReadResponse,
+        status: "expired",
+        client_action: null,
+        terminal_at: "2026-04-21T10:03:00.000Z",
+      })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const ended = await createClient().testHelpers.verifications.simulate(
+      "vrf_123",
+      options
+    );
+
+    expect(ended.status).toBe("expired");
+    const [url, init] = fetchMock.mock.calls[0] ?? [];
+    expect(url).toBe(
+      `${apiUrl}/v1/test-helpers/verifications/vrf_123/simulate`
+    );
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body)).toEqual(body);
+  });
+
+  it("accepts only the fields that go with a simulated outcome", () => {
+    expectTypeOf({
+      outcome: "verified" as const,
+      claims: { given_name: "Ada" },
+    }).toExtend<SimulateVerificationOptions>();
+    expectTypeOf({
+      outcome: "declined" as const,
+      claims: { given_name: "Ada" },
+    }).not.toExtend<SimulateVerificationOptions>();
+    expectTypeOf({
+      outcome: "verified" as const,
+      failureCode: "wallet_error" as const,
+    }).not.toExtend<SimulateVerificationOptions>();
   });
 
   it("lists, gets, cancels, and fetches signed results with secret-key endpoints", async () => {
