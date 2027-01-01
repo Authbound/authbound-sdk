@@ -41,6 +41,8 @@ a new API contract revision, so a self-hosted API must serve it.
 - When your server does not answer in time, the verification page says "The
   server took too long to answer. Please try again." instead of the browser's
   own "signal is aborted without reason".
+- When the API refuses a request, the server log names the API's own code,
+  message and request ID instead of `INTERNAL_ERROR`.
 - The error classes of `@authbound/server` are the same in every entry point, so
   `instanceof` works across `@authbound/server`, `/next`, `/express`, `/hono`
   and `/edge`, and `verifyClaimsDigest` accepts a token from `/edge`. `/next`,
