@@ -67,6 +67,8 @@ export type HandlerKernelErrorBody = {
   error: string;
   code: string;
   details?: HandlerKernelValidationDetails;
+  /** The API's request ID, when the API refused the request. */
+  requestId?: string;
 };
 
 export type HandlerKernelValidationIssue = {
@@ -268,7 +270,7 @@ export async function createVerificationHandlerKernel({
     }
     if (error instanceof AuthboundClientError) {
       logError(error, "Verification creation", config.debug);
-      return errorResponse(error.message, clientErrorStatus(error), error.code);
+      return clientErrorResponse(error);
     }
     logError(error, "Verification creation", config.debug);
     const safeError = createSafeErrorResponse(error, 500, config.debug);
@@ -397,7 +399,7 @@ export async function finalizeSessionHandlerKernel({
   } catch (error) {
     if (error instanceof AuthboundClientError) {
       logError(error, "Session finalization", config.debug);
-      return errorResponse(error.message, clientErrorStatus(error), error.code);
+      return clientErrorResponse(error);
     }
     logError(error, "Session finalization", config.debug);
     const safeError = createSafeErrorResponse(error, 500, config.debug);
@@ -513,6 +515,11 @@ export async function processWebhookHandlerKernel({
     } else if (!config.unsafeSkipWebhookSignatureVerification) {
       const webhookSecret = getWebhookSecret(config);
       if (!webhookSecret) {
+        logError(
+          new Error("Webhook secret is required"),
+          "Webhook",
+          config.debug
+        );
         return errorResponse(
           "Webhook secret is required",
           500,
@@ -652,8 +659,18 @@ function invalidAllowedPoliciesResponse(): HandlerKernelResponse<HandlerKernelEr
 }
 
 /** The API's status for API errors; 502 when the API could not be reached. */
-function clientErrorStatus(error: AuthboundClientError): number {
-  return error.statusCode ?? (error.code === "NETWORK_ERROR" ? 502 : 500);
+function clientErrorResponse(
+  error: AuthboundClientError
+): HandlerKernelResponse<HandlerKernelErrorBody> {
+  const response = errorResponse(
+    error.message,
+    error.statusCode ?? (error.code === "NETWORK_ERROR" ? 502 : 500),
+    error.code
+  );
+  if (error.requestId !== undefined) {
+    response.body.requestId = error.requestId;
+  }
+  return response;
 }
 
 function errorResponse(

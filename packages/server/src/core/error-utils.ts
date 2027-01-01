@@ -226,9 +226,35 @@ export function sanitizeError(error: unknown, debug = false): SanitizedError {
   return defaultError;
 }
 
+const LOGGED_ERROR_FIELDS = [
+  "code",
+  "statusCode",
+  "param",
+  "detail",
+  "requestId",
+] as const;
+
+/** What the app's developer needs to find the cause, with secrets redacted. */
+function describeErrorForLog(error: unknown): Record<string, unknown> {
+  if (!(error instanceof Error)) {
+    return { message: redactSensitiveText(String(error)) };
+  }
+  const described: Record<string, unknown> = {
+    name: error.name,
+    message: redactSensitiveText(error.message),
+  };
+  for (const field of LOGGED_ERROR_FIELDS) {
+    const value = (error as unknown as Record<string, unknown>)[field];
+    if (typeof value === "string" || typeof value === "number") {
+      described[field] = value;
+    }
+  }
+  return described;
+}
+
 /**
- * Log error with appropriate detail level.
- * In production, logs minimal info. In debug mode, logs full details.
+ * Log an error on the server. Debug mode adds the stack and the cause.
+ * The answer to the caller stays generic: see createSafeErrorResponse.
  */
 export function logError(error: unknown, context: string, debug = false): void {
   if (debug) {
@@ -245,12 +271,7 @@ export function logError(error: unknown, context: string, debug = false): void {
       console.error(`[Authbound] ${context} stack:`, stack);
     }
   } else {
-    // In production, log minimal info
-    const sanitized = sanitizeError(error, false);
-    console.error(`[Authbound] ${context}:`, {
-      message: sanitized.message,
-      code: sanitized.code,
-    });
+    console.error(`[Authbound] ${context}:`, describeErrorForLog(error));
   }
 }
 
