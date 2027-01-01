@@ -95,10 +95,10 @@ SDK-managed sessions require the Web Locks API. Same-origin tabs serialize brows
 
 The session route accepts a browser request that carries a valid `Origin` and
 `Sec-Fetch-Site: same-origin`, so an app served over HTTPS behind a proxy or
-container URL needs no extra setting in current browsers. Browsers that do not
-send `Sec-Fetch-Site`, and pages served over plain HTTP, are checked against the
-origin the route sees. For those, set `allowedOrigins` to your public app
-origin; when it is set, only the listed origins are accepted. If you want the
-SDK to derive the public origin from `Forwarded` or `X-Forwarded-*` headers
-instead, set `trustProxy: true` only when those headers are supplied by
-infrastructure you control.
+container URL needs no extra setting in current browsers. A request without
+`Sec-Fetch-Site` is checked against the origin the route sees: older browsers do
+not send it, and browsers leave it out on plain HTTP pages other than localhost.
+For those, set `allowedOrigins` to your public app origin; when it is set, only
+the listed origins are accepted. If you want the SDK to derive the public origin
+from `Forwarded` or `X-Forwarded-*` headers instead, set `trustProxy: true` only
+when those headers are supplied by infrastructure you control.
