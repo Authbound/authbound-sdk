@@ -45,7 +45,7 @@ export default function AgeCheckPage() {
     setCheck(started);
     setState("pending");
     setQrCode(
-      await QRCode.toDataURL(started.walletUrl, { margin: 1, width: 240 })
+      await QRCode.toDataURL(started.walletUrl, { margin: 2, width: 640 })
     );
   }
 
@@ -118,9 +118,9 @@ export default function AgeCheckPage() {
               {qrCode ? (
                 <img
                   alt="AltID QR code"
-                  height={240}
+                  height={320}
                   src={qrCode}
-                  width={240}
+                  width={320}
                 />
               ) : null}
             </>

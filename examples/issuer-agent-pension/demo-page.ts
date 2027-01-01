@@ -243,6 +243,7 @@ export function renderDemoPage(credentials: PensionDemoOption[]): string {
       border-radius: 999px;
       margin-bottom: 1rem;
     }
+    .status-badge[hidden] { display: none !important; }
     .status-badge.waiting {
       background: #eef2f8;
       color: var(--kela-blue);
