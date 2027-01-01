@@ -23,6 +23,8 @@ createApp(App)
 
 `gatewayUrl` is required and has no default, because a key works only on the host that issued it. Use the same value as `AUTHBOUND_API_URL` on your server.
 
+Once the person is verified, `VerificationWall` shows the content you put inside it. Without content it says that the person is verified.
+
 On a phone, `VerificationWall` also shows a button that opens the wallet app, because a phone cannot scan its own screen. Set `:show-deep-link="false"` to leave it out.
 
 Requires Vue 3.5.34 through 3.x. Mount the standard `@authbound/server` router on the same origin so `/api/authbound/verification` and `/api/authbound/session` are available.
