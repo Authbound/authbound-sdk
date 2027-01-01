@@ -9,8 +9,22 @@ const MARK = /qamark7f3c91/i;
 const page0 = new URL(url);
 const browser = await chromium.launch({ channel: "chrome" });
 const context = await browser.newContext({ ignoreHTTPSErrors: true });
+const seen = []; const bodies = []; const consoleLines = []; const streamed = [];
+// DevTools cannot read a streamed body, so a copy of every API answer read through fetch is
+// passed to this script as it arrives. The copy lives only in this script, not in the page.
+await context.exposeBinding("__proofRecord", (_, url, chunk) => { streamed.push({ url, chunk }); });
+await context.addInitScript(() => {
+  const original = window.fetch;
+  window.fetch = async (...args) => {
+    const response = await original(...args);
+    if (new URL(response.url, location.href).port === "4610" && response.body) {
+      const reader = response.clone().body.getReader(); const decoder = new TextDecoder();
+      (async () => { try { for (;;) { const { done, value } = await reader.read(); if (done) break; window.__proofRecord(response.url, decoder.decode(value, { stream: true })); } } catch {} })();
+    }
+    return response;
+  };
+});
 const page = await context.newPage();
-const seen = []; const bodies = []; const consoleLines = [];
 page.on("console", (m) => { consoleLines.push(m.text()); console.log(`[console.${m.type()}]`, m.text().slice(0, 400)); });
 page.on("pageerror", (e) => { consoleLines.push(String(e)); console.log("[pageerror]", String(e).slice(0, 300)); });
 page.on("response", (r) => {
@@ -54,7 +68,9 @@ check("no marker in storage or cookies", !MARK.test(storage) && !cookies.some((c
 console.log(`INFO [${label}] direct API requests from the browser: ${[...new Set(api.map((e) => `${e.method} ${e.path.replace(/vrf_mock\d+/, ":id")}`))].join(", ") || "none"}`);
 if (flags.includes("raw-marker")) {
   const marked = api.filter((e) => e.body && MARK.test(e.body)).length;
-  check("detector self-test: the raw API answers the browser read hold the marker", marked > 0, `${marked} of ${api.length}`);
+  const streamMarked = streamed.filter((e) => e.url.includes("/events/sse") && MARK.test(e.chunk)).length;
+  console.log(`INFO [${label}] stream data the browser received: ${streamed.filter((e) => e.url.includes("/events/sse")).map((e) => e.chunk.replace(/\s+/g, " ").slice(0, 200)).join(" | ") || "none"}`);
+  check("detector self-test: the raw API answers the browser read hold the marker", marked + streamMarked > 0, `${marked} answers, ${streamMarked} stream chunks`);
 }
 if (expect === "verified") {
   check("the page shows success", shown);

@@ -8,8 +8,13 @@ front=${app%%-*}; work=$RUNNER_TEMP/app; cp -r "$here/$front" "$work"; cp "$here
 [ "$front" = react ] || [ "$front" = vue ] && cp "$here"/*.ts "$work"
 cd "$work"
 # 0.6.0 exports no error classes on these entry points.
-if [ "$source" = published ] && [ -f server-express.ts ]; then sed -i '/allowedPolicies/d; /MainError/d; s/AuthboundClientError, //' server-express.ts server-hono.ts; fi
-if [ "$source" = published ] && [ "$front" = next ]; then sed -i '/allowedPolicies/d' "app/api/authbound/[...authbound]/route.ts"; fi
+# 0.6.0 also refuses its own session request behind a proxy and guards the Nuxt module's own routes
+# (both fixed in 0.6.1); the published apps get the documented settings around that, so that only
+# the unknown fields can make them fail.
+if [ "$source" = published ] && [ -f server-express.ts ]; then sed -i '/allowedPolicies/d; /MainError/d; s/AuthboundClientError, //; s|  debug: true,|  debug: true,\n  allowedOrigins: "http://localhost:5173",|' server-express.ts server-hono.ts; fi
+if [ "$source" = published ] && [ "$front" = next ]; then sed -i '/allowedPolicies/d; s|  debug: true,|  debug: true,\n  allowedOrigins: ["https://localhost:5443"],|' "app/api/authbound/[...authbound]/route.ts"; fi
+if [ "$source" = published ] && [ "$front" = nuxt ]; then sed -i 's|    debug: true,|    debug: true,\n    middleware: false,|' nuxt.config.ts; fi
+grep -hn "allowedOrigins\|middleware:\|allowedPolicies" server-*.ts nuxt.config.ts app/api/authbound/*/route.ts 2>/dev/null
 node - "$source" "$front" "$here/tarballs" <<'NODE'
 const { readdirSync, writeFileSync } = require("node:fs");
 const [, , source, front, dir] = process.argv;
