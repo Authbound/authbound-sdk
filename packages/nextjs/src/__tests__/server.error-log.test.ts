@@ -55,7 +55,7 @@ describe("the log of the single-purpose routes without debug", () => {
         Response.json(
           {
             object: "error",
-            code: "invalid_api_key",
+            code: "invalid_token",
             message: "The key is not valid here.",
             request_id: "req_123",
           },
@@ -77,12 +77,12 @@ describe("the log of the single-purpose routes without debug", () => {
     );
 
     expect(await response.json()).toMatchObject({
-      code: "invalid_api_key",
+      code: "invalid_token",
       requestId: "req_123",
     });
     expect(log).toHaveBeenCalledWith(
       "[Authbound] API error:",
-      expect.objectContaining({ code: "invalid_api_key", requestId: "req_123" })
+      expect.objectContaining({ code: "invalid_token", requestId: "req_123" })
     );
   });
 });

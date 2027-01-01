@@ -352,9 +352,7 @@ function summarizeApiError(errorBody: unknown): Record<string, unknown> {
 
   return {
     code:
-      typeof typedErrorBody.code === "string"
-        ? redactSensitiveText(typedErrorBody.code)
-        : undefined,
+      typeof typedErrorBody.code === "string" ? typedErrorBody.code : undefined,
     message:
       typeof typedErrorBody.message === "string"
         ? redactSensitiveText(typedErrorBody.message)
@@ -375,7 +373,11 @@ function apiErrorField(
   }
 
   const value = (errorBody as Record<string, unknown>)[field];
-  return typeof value === "string" ? redactSensitiveText(value) : undefined;
+  if (typeof value !== "string") {
+    return;
+  }
+  // A code such as `invalid_token` is not a secret, and developers need it.
+  return field === "message" ? redactSensitiveText(value) : value;
 }
 
 function stationRuntimeErrorBody(
