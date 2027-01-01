@@ -127,9 +127,10 @@ Use short conventional prefixes so release notes stay scannable:
    links or live Authbound requests.
 6. Commit the version and changelog update.
 7. If the release sends a new contract revision or needs an API change, confirm
-   that every hosted API deployment serves it: a request with the revision in
-   `Authbound-Contract-Revision` must not be refused as unsupported. Do not
-   tag before that.
+   first that the backend change is merged and deployed to staging. Run deployed
+   smoke checks that prove the last published SDK's request compatibility and
+   the release candidate's verification lifecycle against that deployment, then
+   record the staging evidence. Do not tag or publish until this gate passes.
 8. Tag the exact release commit:
 
    ```bash

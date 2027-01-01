@@ -38,6 +38,9 @@ a new API contract revision, so a self-hosted API must serve it.
   shows a button that opens the wallet app below the QR code. Set
   `:show-deep-link="false"` if your page already has its own button. The Vue
   `DeepLinkButton` no longer appears on desktop unless `showOnDesktop` is set.
+- When your server does not answer in time, the verification page says "The
+  server took too long to answer. Please try again." instead of the browser's
+  own "signal is aborted without reason".
 - The error classes of `@authbound/server` are the same in every entry point, so
   `instanceof` works across `@authbound/server`, `/next`, `/express`, `/hono`
   and `/edge`, and `verifyClaimsDigest` accepts a token from `/edge`. `/next`,
@@ -84,7 +87,7 @@ a new API contract revision, so a self-hosted API must serve it.
 - The pension example takes its verification policy from
   `AUTHBOUND_PENSION_POLICY_ID`.
 - The AltID example shows when AltID did not confirm the age, and says which API
-  address it needs.
+  address it needs. Its QR code is larger.
 
 ## 0.6.0 - 2026-12-24
 
