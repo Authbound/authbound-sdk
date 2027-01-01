@@ -4,8 +4,63 @@ All customer-visible changes to the Authbound public SDK are recorded here.
 
 ## Unreleased
 
+## 0.6.1 - 2027-01-01
+
+Upgrade all six packages together. No code change is needed. The packages send
+a new API contract revision, so a self-hosted API must serve it.
+
+### Fixes
+
+- `@authbound/nuxt` works after a fresh install with the configuration from its
+  README:
+  - Without `protectedRoutes`, the module's own routes under `/api/authbound/`
+    and Nuxt's assets under `/_nuxt/` are no longer redirected to the verify
+    page.
+  - Without `allowedOrigins`, the session route checks the request against the
+    app's own origin. Before, it refused every session with
+    `CROSS_ORIGIN_FORBIDDEN`.
+  - `AUTHBOUND_SECRET_KEY`, `AUTHBOUND_SESSION_SECRET` and
+    `AUTHBOUND_WEBHOOK_SECRET` are used when the runtime config value is empty.
+  - A missing API URL is no longer reported as an invalid publishable key.
+- The session routes accept a browser request with a valid `Origin` and
+  `Sec-Fetch-Site: same-origin` when `allowedOrigins` is not set. An app served
+  over HTTPS behind a proxy, or behind a development proxy that rewrites `Host`,
+  no longer answers `CROSS_ORIGIN_FORBIDDEN` after the wallet has succeeded.
+  Cross-site requests, requests without `Origin`, and a configured
+  `allowedOrigins` are handled as before, and forwarded headers still count only
+  with `trustProxy`.
+- The browser SDK now polls when something between the browser and the API blocks
+  the status stream without an error: nothing within 10 seconds, no data for more
+  than 65 seconds, a stream that closes before it sent a status, or an answer
+  that is not an event stream. Before, the page waited until the verification
+  expired.
+- On a phone, the verification page of `@authbound/vue` and `@authbound/nuxt`
+  shows a button that opens the wallet app below the QR code. Set
+  `:show-deep-link="false"` if your page already has its own button. The Vue
+  `DeepLinkButton` no longer appears on desktop unless `showOnDesktop` is set.
+- When your server does not answer in time, the verification page says "The
+  server took too long to answer. Please try again." instead of the browser's
+  own "signal is aborted without reason".
+- When the API refuses a request, the server log names the API's own code,
+  message and request ID instead of `INTERNAL_ERROR`.
+- The error classes of `@authbound/server` are the same in every entry point, so
+  `instanceof` works across `@authbound/server`, `/next`, `/express`, `/hono`
+  and `/edge`, and `verifyClaimsDigest` accepts a token from `/edge`. `/next`,
+  `/express` and `/hono` now export `AuthboundClientError`,
+  `ResultTokenVerificationError`, `ClaimsUnavailableError`,
+  `BrowserVerificationResponseError` and `BrowserWalletUrlError`.
+
 ### Changes
 
+- New option `allowedPolicies` for the handlers of `@authbound/server` (Express,
+  Hono, Next.js): one policy ID or a list. The create route refuses another
+  policy with `403 POLICY_NOT_ALLOWED`, and the session route sets no session
+  for a verification of another policy. Set it to the policies your app uses.
+  Without it the page chooses the policy, as before. `@authbound/nuxt` checks
+  its configured `policyId` in the session route too.
+- Sessions record the verified policy. `getVerificationFromCookie` and
+  `getVerificationFromToken` return it as `policyId`; sessions from earlier
+  versions have none.
 - Send API contract revision `v1.2026-11-28.1`. In `@authbound/server`, the
   verifications returned by `verifications.create`, `get` and `list` can now
   carry `failureReason` (`failure_reason` in the API), which says which
@@ -16,6 +71,26 @@ All customer-visible changes to the Authbound public SDK are recorded here.
   issuer, a URL or a message. It is absent when no reason is known.
   `getStatus`, `getResult` and webhooks do not include it. Earlier contract
   revisions never return it, so older SDK versions keep working unchanged.
+
+### Deprecated
+
+- `issuer.credentialDefinitions.createDraft()` and `publish()`, and `create()`
+  or `update()` with `title` and `rendering` instead of `display`. Current API
+  deployments refuse them: a definition is published when it is created, and
+  there are no drafts. Call `create()` with `display`. All of these will be
+  removed in a future minor release.
+
+### Examples and documentation
+
+- The issuer examples create credential definitions in the shape the API
+  accepts. The pension example's definition ID is now `pension_credential_v1`.
+- The examples check the result token's `aud` when `AUTHBOUND_PROJECT_ID` is
+  set. Pass the project's `prj_...` ID, not the UUID from the dashboard's
+  Settings page.
+- The pension example takes its verification policy from
+  `AUTHBOUND_PENSION_POLICY_ID`.
+- The AltID example shows when AltID did not confirm the age, and says which API
+  address it needs. Its QR code is larger.
 
 ## 0.6.0 - 2026-12-24
 
