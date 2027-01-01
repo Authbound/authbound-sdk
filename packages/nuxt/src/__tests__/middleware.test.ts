@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mockedVerifyToken = vi.hoisted(() => vi.fn());
@@ -170,10 +171,21 @@ describe("authbound Nuxt middleware", () => {
       };
     };
 
+    const moduleSource = readFileSync(
+      new URL("../module.ts", import.meta.url),
+      "utf8"
+    );
+    const moduleRoutes = [
+      ...moduleSource.matchAll(/"(\/api\/authbound\/[^"]+)"/g),
+    ].map(([, route]) => route.replace(/:\w+/g, "id_1"));
+
+    it("knows the routes the module registers", () => {
+      expect(moduleRoutes).toContain("/api/authbound/verification");
+      expect(moduleRoutes).toContain("/api/authbound/stations/id_1/entry");
+    });
+
     it.each([
-      "/api/authbound/verification",
-      "/api/authbound/session",
-      "/api/authbound/stations/stn_1/display/events/sse",
+      ...moduleRoutes,
       "/_nuxt/@vite/client",
       "/_nuxt/pages/index.vue",
       "/_nuxt/builds/meta/dev",
@@ -190,6 +202,9 @@ describe("authbound Nuxt middleware", () => {
     it.each([
       "/",
       "/api/authboundX",
+      "/api/authbound/admin",
+      "/api/authbound/session/admin",
+      "/api/authbound/stations/id_1/admin",
       "/api/authbound-admin/users",
       "/api/other",
       "/_nuxtX",
