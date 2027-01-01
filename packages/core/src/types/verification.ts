@@ -18,6 +18,8 @@ import {
   type ProviderPreference,
   ProviderPreferenceSchema,
   TERMINAL_VERIFICATION_UI_STATUSES,
+  type VerificationFailureCode,
+  VerificationFailureCodeSchema,
   type VerificationUiStatus,
   VerificationUiStatusSchema,
 } from "./verification-contract";
@@ -367,6 +369,8 @@ export interface StatusEvent {
     code: string;
     message: string;
   };
+  /** Why the verification failed (if status is "failed") */
+  failureCode?: VerificationFailureCode;
   /** Server timestamp */
   timestamp: string;
 }
@@ -387,5 +391,6 @@ export const StatusEventSchema = z.object({
       message: z.string(),
     })
     .optional(),
+  failureCode: VerificationFailureCodeSchema.optional(),
   timestamp: z.string(),
 });

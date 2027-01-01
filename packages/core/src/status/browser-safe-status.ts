@@ -1,6 +1,7 @@
 import { AuthboundError } from "../types/errors";
 import {
   TERMINAL_VERIFICATION_PROGRESS_STATUSES,
+  type VerificationFailureCode,
   VerificationFailureCodeSchema,
 } from "../types/verification-contract";
 
@@ -24,9 +25,10 @@ export function assertNoSignedResult(data: Record<string, unknown>): void {
   }
 }
 
+/** Returns the failure code of a failed verification. */
 export function assertBrowserSafeStatusPayload(
   data: Record<string, unknown>
-): void {
+): VerificationFailureCode | undefined {
   assertNoSignedResult(data);
 
   if (
@@ -52,7 +54,7 @@ export function assertBrowserSafeStatusPayload(
         "Browser failed status response is missing a valid failure code"
       );
     }
-    return;
+    return parsedFailureCode.data;
   }
 
   if (failureCode !== undefined && failureCode !== null) {

@@ -10,6 +10,7 @@ import type {
   ProviderPreference,
   VerificationUiStatus,
 } from "../types/verification-contract";
+import { failureError } from "./failure-error";
 
 export interface BrowserVerificationFlowStartOptions {
   policyId?: PolicyId;
@@ -320,7 +321,9 @@ export function createBrowserVerificationFlow(
     };
 
     if (!event.error && isFailureStatus(event.status)) {
-      nextState.error = terminalStatusError(event.status);
+      nextState.error = event.failureCode
+        ? failureError(event.failureCode)
+        : terminalStatusError(event.status);
     }
 
     emit(nextState);
