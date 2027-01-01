@@ -573,29 +573,40 @@ describe("AuthboundClient issuer credential definitions on core Edge", () => {
     ).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
   });
 
-  it.each([
-    ["the definition", { unexpected: true }],
-    [
-      "a claim",
-      { claims: [{ ...fixture.definition.claims[0], unexpected: true }] },
-    ],
-    [
-      "a display entry",
-      { display: [{ locale: "en", name: "Event", unexpected: true }] },
-    ],
-    [
-      "validity",
-      { validity: { boundedBySignerCertificate: false, unexpected: true } },
-    ],
-    ["uniqueness", { uniqueness: { claims: [["event_id"]], unexpected: 1 } }],
-  ])("fails closed on an unknown member in %s", async (_where, overrides) => {
+  it("drops members a definition response adds later", async () => {
     fetchMock.mockResolvedValueOnce(
-      jsonResponse({ ...fixture.definition, ...overrides })
+      jsonResponse({
+        ...fixture.definition,
+        addedLater: true,
+        claims: [{ ...fixture.definition.claims[0], addedLater: true }],
+        display: [
+          {
+            locale: "en",
+            name: "Event",
+            logo: { uri: "https://issuer.example/logo.png", addedLater: true },
+            addedLater: true,
+          },
+        ],
+        validity: { boundedBySignerCertificate: false, addedLater: true },
+        uniqueness: { claims: [["event_id"]], addedLater: 1 },
+      })
     );
 
-    await expect(
-      createClient().issuer.credentialDefinitions.get("event_ticket_authbound")
-    ).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
+    const definition = await createClient().issuer.credentialDefinitions.get(
+      "event_ticket_authbound"
+    );
+
+    expect(definition).not.toHaveProperty("addedLater");
+    expect(definition.claims[0]).toEqual(fixture.definition.claims[0]);
+    expect(definition.display).toEqual([
+      {
+        locale: "en",
+        name: "Event",
+        logo: { uri: "https://issuer.example/logo.png" },
+      },
+    ]);
+    expect(definition.validity).toEqual({ boundedBySignerCertificate: false });
+    expect(definition.uniqueness).toEqual({ claims: [["event_id"]] });
   });
 
   it("fails closed on a claim type outside the core enum", async () => {

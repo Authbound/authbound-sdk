@@ -5,10 +5,8 @@ import {
   VerificationFailureCodeSchema,
 } from "../types/verification-contract";
 
-/** Returns the failure code of a failed verification. */
-export function assertBrowserSafeStatusPayload(
-  data: Record<string, unknown>
-): VerificationFailureCode | undefined {
+/** A browser status answer never carries signed result material. */
+export function assertNoSignedResult(data: Record<string, unknown>): void {
   const forbiddenFields = [
     "result_token",
     "resultToken",
@@ -25,6 +23,13 @@ export function assertBrowserSafeStatusPayload(
       );
     }
   }
+}
+
+/** Returns the failure code of a failed verification. */
+export function assertBrowserSafeStatusPayload(
+  data: Record<string, unknown>
+): VerificationFailureCode | undefined {
+  assertNoSignedResult(data);
 
   if (
     typeof data.status === "string" &&

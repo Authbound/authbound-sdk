@@ -3,6 +3,8 @@
  * Prevents leaking sensitive information in error messages.
  */
 
+import type { AuthboundClientError } from "./client";
+
 export interface SanitizedError {
   message: string;
   code: string;
@@ -227,12 +229,36 @@ export function sanitizeError(error: unknown, debug = false): SanitizedError {
 }
 
 /**
+ * What an `AuthboundClientError` says about the failed request. Its message and
+ * code are meant for developers, and the handlers already return both, so the
+ * log names them too. Matched by name because `client.ts` imports this module.
+ */
+function describeClientError(
+  error: unknown
+): Record<string, unknown> | undefined {
+  if (!(error instanceof Error && error.name === "AuthboundClientError")) {
+    return;
+  }
+  const { code, statusCode, param, detail, requestId } =
+    error as AuthboundClientError;
+  return {
+    message: redactSensitiveText(error.message),
+    code,
+    ...(statusCode === undefined ? {} : { statusCode }),
+    ...(param === undefined ? {} : { param }),
+    ...(detail === undefined ? {} : { detail }),
+    ...(requestId === undefined ? {} : { requestId }),
+  };
+}
+
+/**
  * Log error with appropriate detail level.
  * In production, logs minimal info. In debug mode, logs full details.
  */
 export function logError(error: unknown, context: string, debug = false): void {
+  const clientError = describeClientError(error);
   if (debug) {
-    const sanitized = sanitizeError(error, true);
+    const sanitized = { ...sanitizeError(error, true), ...clientError };
     console.error(`[Authbound] ${context}:`, sanitized);
     const stack =
       sanitized.details &&
@@ -247,10 +273,10 @@ export function logError(error: unknown, context: string, debug = false): void {
   } else {
     // In production, log minimal info
     const sanitized = sanitizeError(error, false);
-    console.error(`[Authbound] ${context}:`, {
-      message: sanitized.message,
-      code: sanitized.code,
-    });
+    console.error(
+      `[Authbound] ${context}:`,
+      clientError ?? { message: sanitized.message, code: sanitized.code }
+    );
   }
 }
 

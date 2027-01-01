@@ -126,7 +126,7 @@ describe("public verification contract module", () => {
     }
   });
 
-  it("requires client_token on create verification responses only", () => {
+  it("requires client_token on create responses and drops it from read responses", () => {
     const response = {
       object: "verification",
       id: "3639989b-baf7-413b-b769-4189ea705340",
@@ -139,11 +139,11 @@ describe("public verification contract module", () => {
 
     expect(PublicVerificationSchema.safeParse(response).success).toBe(true);
     expect(
-      PublicVerificationSchema.safeParse({
+      PublicVerificationSchema.parse({
         ...response,
         client_token: "client_token_123",
-      }).success
-    ).toBe(false);
+      })
+    ).not.toHaveProperty("client_token");
     expect(
       PublicCreateVerificationResponseSchema.safeParse(response).success
     ).toBe(false);

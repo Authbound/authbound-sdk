@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mockedVerifyToken = vi.hoisted(() => vi.fn());
@@ -47,7 +48,7 @@ function createSecretBearingError(): Error {
   return error;
 }
 
-function createEvent(path: string, cookie?: string) {
+function createEvent(path: string, cookie?: string, method = "GET") {
   const headers: Record<string, string> = {
     host: "example.test",
   };
@@ -60,13 +61,13 @@ function createEvent(path: string, cookie?: string) {
   return {
     context: {},
     handled: false,
-    method: "GET",
+    method,
     path,
     node: {
       req: {
         connection: {},
         headers,
-        method: "GET",
+        method,
         originalUrl: path,
         url: path,
       },
@@ -151,5 +152,115 @@ describe("authbound Nuxt middleware", () => {
       expect(serializedLogs).not.toContain(leakedValue);
     }
     expect(serializedLogs).toContain("[redacted]");
+  });
+
+  describe("without protectedRoutes", () => {
+    const protectAll = () => {
+      runtimeConfig.current = {
+        authbound: {
+          cookieName: "__authbound",
+          middleware: true,
+          publicRoutes: [],
+        },
+        public: {
+          authbound: {
+            debug: false,
+            verifyPath: "/verify",
+          },
+        },
+      };
+    };
+
+    const moduleSource = readFileSync(
+      new URL("../module.ts", import.meta.url),
+      "utf8"
+    );
+    const moduleRoutes = [
+      ...moduleSource.matchAll(/route:\s*"([^"]+)",\s*method:\s*"(\w+)"/g),
+    ].map(([, route, method]) => ({
+      method: method.toUpperCase(),
+      path: route.replace(/:\w+/g, "id_1"),
+    }));
+
+    it("knows the routes the module registers", () => {
+      expect(moduleRoutes).toHaveLength(9);
+      expect(moduleRoutes).toContainEqual({
+        method: "POST",
+        path: "/api/authbound/session",
+      });
+    });
+
+    it.each([
+      ...moduleRoutes,
+      { method: "GET", path: "/_nuxt/@vite/client" },
+      { method: "GET", path: "/_nuxt/pages/index.vue" },
+      { method: "GET", path: "/_nuxt/builds/meta/dev" },
+    ])("lets $method $path through", async ({ method, path }) => {
+      protectAll();
+      const event = createEvent(path, undefined, method);
+
+      await middleware(event as never);
+
+      expect(event.node.res.statusCode).toBe(200);
+      expect(event.node.res.getHeader("location")).toBeUndefined();
+    });
+
+    it.each([
+      "/",
+      "/api/authboundX",
+      "/api/authbound/admin",
+      "/api/authbound/session",
+      "/api/authbound/session/admin",
+      "/api/authbound/stations/id_1/admin",
+      "/api/authbound-admin/users",
+      "/api/other",
+      "/_nuxtX",
+    ])("redirects %s to the verify page", async (path) => {
+      protectAll();
+      const event = createEvent(path);
+
+      await middleware(event as never);
+
+      expect(event.node.res.statusCode).toBe(302);
+      expect(event.node.res.getHeader("location")).toBe(
+        `http://example.test/verify?returnTo=${encodeURIComponent(path)}`
+      );
+    });
+  });
+
+  it("falls back to AUTHBOUND_SESSION_SECRET when the runtime config value is empty", async () => {
+    runtimeConfig.current = {
+      authbound: {
+        cookieName: "__authbound",
+        middleware: true,
+        publicRoutes: [],
+        sessionSecret: "",
+      },
+      public: {
+        authbound: {
+          debug: false,
+          verifyPath: "/verify",
+        },
+      },
+    };
+    vi.stubEnv("AUTHBOUND_SESSION_SECRET", "env-session-secret");
+    mockedVerifyToken.mockResolvedValue({
+      exp: Math.floor(Date.now() / 1000) + 60,
+      status: "VERIFIED",
+    });
+
+    const event = createEvent("/", "__authbound=valid");
+
+    try {
+      await middleware(event as never);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+
+    expect(mockedVerifyToken).toHaveBeenCalledWith(
+      "valid",
+      "env-session-secret"
+    );
+    expect(event.node.res.statusCode).toBe(200);
   });
 });
