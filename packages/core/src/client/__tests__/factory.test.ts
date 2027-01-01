@@ -250,6 +250,35 @@ describe("createClient", () => {
     ).resolves.toEqual({ status: "processing" });
   });
 
+  it("accepts a terminal browser polling response with an empty client action", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            object: "verification_status",
+            id: "vrf_test123",
+            status: "verified",
+            client_action: null,
+          }),
+          {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }
+        )
+      )
+    );
+
+    const client = createClient({
+      publishableKey: "pk_test_public123" as never,
+      gatewayUrl: "https://gateway.authbound.test",
+    });
+
+    await expect(
+      client.pollStatus("vrf_test123" as never, "client_token_123" as never)
+    ).resolves.toEqual({ status: "verified" });
+  });
+
   it("rejects terminal browser polling responses that still expose wallet handoff", async () => {
     vi.stubGlobal(
       "fetch",

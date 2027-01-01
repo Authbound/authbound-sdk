@@ -887,6 +887,28 @@ describe("Next.js server debug logging", () => {
     });
   });
 
+  it("answers 502 when the status answer is empty", async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => null,
+    }) as typeof fetch;
+
+    const handler = createStatusRoute({
+      gatewayUrl: "https://api.authbound.io",
+      publishableKey: "pk_test_configured",
+    });
+
+    const statusResponse = await handler(
+      new Request(
+        "https://playground.authbound.io/api/authbound/status/vrf_123",
+        { headers: { Authorization: "Bearer client_token_123" } }
+      ) as never,
+      { params: Promise.resolve({ verificationId: "vrf_123" }) }
+    );
+
+    expect(statusResponse.status).toBe(502);
+  });
+
   it("drops status fields it does not know before answering the browser", async () => {
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,
