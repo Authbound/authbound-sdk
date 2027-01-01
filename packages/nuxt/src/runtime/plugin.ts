@@ -23,7 +23,7 @@ export default defineNuxtPlugin({
 
     if (!rawPublishableKey) {
       console.warn(
-        "[Authbound] Missing publishable key. Set NUXT_PUBLIC_AUTHBOUND_PK in your environment."
+        "[Authbound] Missing publishable key. Set NUXT_PUBLIC_AUTHBOUND_PK when you build the app, or NUXT_PUBLIC_AUTHBOUND_PUBLISHABLE_KEY when you start it."
       );
     }
 
