@@ -6,7 +6,7 @@ import { afterEach, describe, it, mock } from "node:test";
 import type {
   ApiVerificationStatus,
   AuthboundClient,
-  CreateCredentialDefinitionOptions,
+  CreateCoreCredentialDefinitionOptions,
   CredentialDefinition,
   OpenId4VcIssuanceOffer,
   SignedVerificationResult,
@@ -38,6 +38,170 @@ function mockFunction<Args extends unknown[], Return>(
   return fn;
 }
 
+interface DefinitionClaimBody {
+  path: string[];
+  type?: string;
+  mandatory?: boolean;
+}
+
+interface DefinitionBody {
+  credentialDefinitionId: string;
+  vct?: string;
+  aliases?: string[];
+  format?: string;
+  display: { locale: string; name: string }[];
+  claims: DefinitionClaimBody[];
+  [field: string]: unknown;
+}
+
+// The create rules of POST /v1/issuer/credential-definitions. Any other field,
+// such as title, rendering or lifecycleStatus, is refused with 400.
+const ACCEPTED_DEFINITION_FIELDS = new Set([
+  "credentialDefinitionId",
+  "vct",
+  "format",
+  "display",
+  "claims",
+  "validity",
+  "uniqueness",
+  "aliases",
+  "metadata",
+]);
+const RESERVED_VCT_PREFIXES = [
+  "urn:vc:authbound:",
+  "urn:eudi:",
+  "urn:eu.europa.ec.",
+  "eu.europa.ec.",
+  "org.iso.",
+];
+const CLAIM_TYPES = new Set([
+  "string",
+  "integer",
+  "boolean",
+  "date",
+  "datetime",
+  "object",
+  "array",
+  "image",
+]);
+const RESERVED_CLAIM_NAMES = new Set([
+  "iss",
+  "sub",
+  "aud",
+  "iat",
+  "nbf",
+  "exp",
+  "jti",
+  "vct",
+  "cnf",
+  "status",
+]);
+
+function assertAcceptedDefinitionBody(body: DefinitionBody) {
+  assert.match(body.credentialDefinitionId, /^[a-z0-9_]{1,64}$/);
+  for (const field of Object.keys(body)) {
+    assert.ok(
+      ACCEPTED_DEFINITION_FIELDS.has(field),
+      `the API refuses ${field}`
+    );
+  }
+  if (body.format !== undefined) {
+    assert.equal(body.format, "dc+sd-jwt");
+  }
+  for (const typeIdentifier of [body.vct, ...(body.aliases ?? [])]) {
+    if (typeIdentifier === undefined) {
+      continue;
+    }
+    for (const prefix of RESERVED_VCT_PREFIXES) {
+      assert.ok(
+        !typeIdentifier.startsWith(prefix),
+        `${typeIdentifier} uses the reserved prefix ${prefix}`
+      );
+    }
+  }
+
+  assert.ok(Array.isArray(body.display));
+  assert.ok(body.display.length >= 1 && body.display.length <= 16);
+  const locales = body.display.map(({ locale }) => locale);
+  assert.equal(new Set(locales).size, locales.length);
+  for (const entry of body.display) {
+    assert.equal(typeof entry.locale, "string");
+    assert.ok(entry.name.length >= 1 && entry.name.length <= 200);
+  }
+
+  assert.ok(body.claims.length >= 1 && body.claims.length <= 64);
+  for (const claim of body.claims) {
+    assert.ok(claim.path.length >= 1 && claim.path.length <= 3);
+    assert.match(claim.path[0], /^[A-Za-z][A-Za-z0-9_]{0,63}$/);
+    for (const segment of claim.path.slice(1)) {
+      assert.match(segment, /^[A-Za-z0-9_]{1,64}$/);
+    }
+    assert.ok(!RESERVED_CLAIM_NAMES.has(claim.path[0]));
+    if (claim.type !== undefined) {
+      assert.ok(
+        CLAIM_TYPES.has(claim.type),
+        `unknown claim type ${claim.type}`
+      );
+    }
+  }
+}
+
+function isCalendarDate(value: unknown) {
+  return (
+    typeof value === "string" &&
+    /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    new Date(`${value}T00:00:00Z`).toISOString().startsWith(value)
+  );
+}
+
+function offerLeaves(
+  value: Record<string, unknown>,
+  prefix: string[] = []
+): [string[], unknown][] {
+  return Object.entries(value).flatMap(([key, child]) =>
+    typeof child === "object" && child !== null && !Array.isArray(child)
+      ? offerLeaves(child as Record<string, unknown>, [...prefix, key])
+      : [[[...prefix, key], child] as [string[], unknown]]
+  );
+}
+
+// Offer claims must be declared by the definition, carry no null, include
+// every mandatory claim and match each claim's type.
+function assertClaimsFitDefinition(
+  claims: Record<string, unknown>,
+  definitionClaims: DefinitionClaimBody[]
+) {
+  const leaves = new Map(
+    offerLeaves(claims).map(([path, value]) => [path.join("."), value])
+  );
+  const declared = new Set(definitionClaims.map(({ path }) => path.join(".")));
+  for (const [path, value] of leaves) {
+    assert.ok(declared.has(path), `${path} is not in the definition`);
+    assert.notEqual(value, null, `${path} is null`);
+  }
+  for (const claim of definitionClaims) {
+    const path = claim.path.join(".");
+    if (!leaves.has(path)) {
+      assert.equal(claim.mandatory ?? false, false, `${path} is missing`);
+      continue;
+    }
+    const value = leaves.get(path);
+    switch (claim.type ?? "string") {
+      case "string":
+        assert.ok(typeof value === "string" && value.length > 0, path);
+        break;
+      case "date":
+        assert.ok(isCalendarDate(value), path);
+        break;
+      case "boolean":
+        assert.equal(typeof value, "boolean", path);
+        break;
+      default:
+        assert.fail(`${path} has a type this example does not send`);
+    }
+  }
+}
+
 async function withAppServer<T>(
   app: ReturnType<typeof createApp>,
   run: (baseUrl: string) => Promise<T>
@@ -63,7 +227,7 @@ function credentialDefinition(
     id: credentialDefinitionId,
     credentialDefinitionId,
     format: "dc+sd-jwt",
-    vct: "urn:vc:authbound:pension:1.0",
+    vct: `https://api.example.test/issuers/prj_test/types/${credentialDefinitionId}`,
     title: "Pension Credential",
     claims: [
       {
@@ -132,7 +296,7 @@ function issuanceOffer(): OpenId4VcIssuanceOffer {
     object: "openid4vc_issuance",
     id: "offer_test",
     status: "offer_created",
-    credentialDefinitionId: "pension-credential",
+    credentialDefinitionId: "pension_credential_v1",
     credentials: [],
     offerUri: "openid-credential-offer://example.test",
     offerQrUri: "https://example.test/offer/qr",
@@ -219,7 +383,7 @@ function createMockClient(options: {
   credentialDefinitions?: Partial<
     Pick<
       AuthboundClient["issuer"]["credentialDefinitions"],
-      "create" | "get" | "publish"
+      "create" | "get"
     >
   >;
   verifications?: Partial<
@@ -235,8 +399,6 @@ function createMockClient(options: {
         get: async (credentialDefinitionId) =>
           credentialDefinition(credentialDefinitionId),
         create: async ({ credentialDefinitionId }) =>
-          credentialDefinition(credentialDefinitionId),
-        publish: async (credentialDefinitionId) =>
           credentialDefinition(credentialDefinitionId),
         ...options.credentialDefinitions,
       },
@@ -317,7 +479,7 @@ describe("issuer-agent-pension example", () => {
   });
 
   it("omits JSON-LD language metadata from new credential definitions", async () => {
-    let createOptions: CreateCredentialDefinitionOptions | undefined;
+    let createOptions: CreateCoreCredentialDefinitionOptions | undefined;
     const client = createMockClient({
       credentialDefinitions: {
         get: async () => {
@@ -328,51 +490,89 @@ describe("issuer-agent-pension example", () => {
           );
         },
         create: async (options) => {
-          createOptions = options;
+          createOptions = options as CreateCoreCredentialDefinitionOptions;
           return credentialDefinition(options.credentialDefinitionId);
         },
       },
     });
 
-    await createPensionCredentialDefinition(client, "pension-credential");
+    await createPensionCredentialDefinition(client, "pension_credential_v1");
 
     assert.ok(createOptions);
     assert.equal(
-      createOptions.claims?.some(
-        ({ path }) =>
-          path.length === 2 && path[0] === "Pension" && path[1] === "@language"
-      ),
+      createOptions.claims.some(({ path }) => path.includes("@language")),
       false
     );
   });
 
-  it("uses one stable create idempotency key across concurrent first use", async () => {
-    const create = mockFunction(
-      async (options: CreateCredentialDefinitionOptions) =>
-        credentialDefinition(options.credentialDefinitionId)
+  it("creates a definition and offers the API accepts on first use", async () => {
+    process.env.AUTHBOUND_SECRET_KEY = "sk_test_demo_placeholder";
+    process.env.AUTHBOUND_API_URL = "https://api.example.test";
+    const originalFetch = globalThis.fetch;
+    let created: Record<string, unknown> | undefined;
+    const definitionBodies: DefinitionBody[] = [];
+    const offerBodies: Record<string, unknown>[] = [];
+    mock.method(
+      globalThis,
+      "fetch",
+      async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+        const request = new Request(input, init);
+        if (!request.url.startsWith("https://api.example.test/")) {
+          return originalFetch(input, init);
+        }
+        const path = new URL(request.url).pathname;
+        if (request.method === "GET") {
+          return created
+            ? Response.json(created)
+            : Response.json(
+                {
+                  object: "error",
+                  code: "credential_definition_not_found",
+                  message: "Credential definition not found",
+                },
+                { status: 404 }
+              );
+        }
+        if (path === "/v1/issuer/credential-definitions") {
+          const body = (await request.json()) as DefinitionBody;
+          definitionBodies.push(body);
+          created = credentialDefinition(body.credentialDefinitionId);
+          return Response.json(created, { status: 201 });
+        }
+        assert.equal(path, "/v1/openid4vc/issuance/offer");
+        offerBodies.push((await request.json()) as Record<string, unknown>);
+        return Response.json(issuanceOffer());
+      }
     );
-    const client = createMockClient({
-      credentialDefinitions: {
-        get: async () => {
-          throw new AuthboundClientError(
-            "Credential definition not found",
-            "credential_definition_not_found",
-            404
-          );
-        },
-        create,
-      },
+    const slugs = (await listCredentials()).map(({ slug }) => slug);
+
+    await withAppServer(createApp(), async (baseUrl) => {
+      for (const slug of slugs) {
+        const response = await fetch(`${baseUrl}/offer`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ slug }),
+        });
+        assert.equal(response.status, 201);
+      }
     });
 
-    await Promise.all([
-      createPensionCredentialDefinition(client, "pension-credential"),
-      createPensionCredentialDefinition(client, "pension-credential"),
-    ]);
-
-    assert.deepEqual(
-      create.calls.map(([options]) => options.idempotencyKey),
-      ["create:pension-credential:v1", "create:pension-credential:v1"]
+    assert.equal(definitionBodies.length, 1);
+    const [definitionBody] = definitionBodies;
+    assertAcceptedDefinitionBody(definitionBody);
+    assert.equal(
+      definitionBody.credentialDefinitionId,
+      "pension_credential_v1"
     );
+    assert.equal(offerBodies.length, slugs.length);
+    for (const offerBody of offerBodies) {
+      assert.equal("metadata" in offerBody, false);
+      assert.equal(offerBody.credentialDefinitionId, "pension_credential_v1");
+      assertClaimsFitDefinition(
+        offerBody.claims as Record<string, unknown>,
+        definitionBody.claims
+      );
+    }
   });
 
   it("rethrows untyped not-found-shaped errors without creating", async () => {
@@ -393,7 +593,7 @@ describe("issuer-agent-pension example", () => {
     });
 
     await assert.rejects(
-      () => createPensionCredentialDefinition(client, "pension-credential"),
+      () => createPensionCredentialDefinition(client, "pension_credential_v1"),
       (error) => error === untypedNotFound
     );
     assert.equal(create.calls.length, 0);
@@ -401,111 +601,59 @@ describe("issuer-agent-pension example", () => {
 
   it("reuses a published definition", async () => {
     const get = mockFunction(async () =>
-      credentialDefinition("pension-credential", "published")
+      credentialDefinition("pension_credential_v1", "published")
     );
     const create = mockFunction(
       async ({ credentialDefinitionId }: { credentialDefinitionId: string }) =>
         credentialDefinition(credentialDefinitionId, "published")
     );
-    const publish = mockFunction(async (credentialDefinitionId: string) =>
-      credentialDefinition(credentialDefinitionId, "published")
-    );
     const client = createMockClient({
-      credentialDefinitions: { get, create, publish },
+      credentialDefinitions: { get, create },
     });
 
     const definition = await createPensionCredentialDefinition(
       client,
-      "pension-credential"
+      "pension_credential_v1"
     );
 
     assert.equal(definition.lifecycleStatus, "published");
-    assert.equal(publish.calls.length, 0);
     assert.equal(create.calls.length, 0);
-  });
-
-  it("publishes a matching owned pension draft", async () => {
-    const publish = mockFunction(
-      async (
-        credentialDefinitionId: string,
-        _options?: { idempotencyKey?: string }
-      ) => credentialDefinition(credentialDefinitionId, "published")
-    );
-    const client = createMockClient({
-      credentialDefinitions: {
-        get: async () => credentialDefinition("pension-credential", "draft"),
-        publish,
-      },
-    });
-
-    await createPensionCredentialDefinition(client, "pension-credential");
-
-    assert.deepEqual(publish.calls, [
-      [
-        "pension-credential",
-        { idempotencyKey: "publish:pension-credential:v1" },
-      ],
-    ]);
-  });
-
-  it("refuses to publish a pension draft with mismatched wallet fields", async () => {
-    const publish = mockFunction(async (credentialDefinitionId: string) =>
-      credentialDefinition(credentialDefinitionId, "published")
-    );
-    const client = createMockClient({
-      credentialDefinitions: {
-        get: async () =>
-          credentialDefinition("pension-credential", "draft", {
-            rendering: { simple: { background_color: "#112233" } },
-          }),
-        publish,
-      },
-    });
-
-    await assert.rejects(
-      () => createPensionCredentialDefinition(client, "pension-credential"),
-      /Inspect the draft and update it before publishing/
-    );
-    assert.equal(publish.calls.length, 0);
   });
 
   it("rejects archived definitions with new-version guidance", async () => {
     const client = createMockClient({
       credentialDefinitions: {
-        get: async () => credentialDefinition("pension-credential", "archived"),
+        get: async () =>
+          credentialDefinition("pension_credential_v1", "archived"),
       },
     });
 
     await assert.rejects(
-      () => createPensionCredentialDefinition(client, "pension-credential"),
+      () => createPensionCredentialDefinition(client, "pension_credential_v1"),
       /Create a new credential definition version/
     );
   });
 
-  for (const lifecycleStatus of [undefined, "unexpected"]) {
-    it(`rejects incompatible lifecycle status ${String(lifecycleStatus)} without publishing`, async () => {
-      const publish = mockFunction(async () =>
-        credentialDefinition("pension-credential")
-      );
+  for (const lifecycleStatus of [undefined, "draft", "unexpected"]) {
+    it(`rejects incompatible lifecycle status ${String(lifecycleStatus)} without creating`, async () => {
       const create = mockFunction(async () =>
-        credentialDefinition("pension-credential")
+        credentialDefinition("pension_credential_v1")
       );
       const client = createMockClient({
         credentialDefinitions: {
           get: async () =>
             ({
-              ...credentialDefinition("pension-credential"),
+              ...credentialDefinition("pension_credential_v1"),
               lifecycleStatus,
             }) as unknown as CredentialDefinition,
-          publish,
           create,
         },
       });
       await assert.rejects(
-        () => createPensionCredentialDefinition(client, "pension-credential"),
+        () =>
+          createPensionCredentialDefinition(client, "pension_credential_v1"),
         /compatible SDK and API versions/
       );
-      assert.equal(publish.calls.length, 0);
       assert.equal(create.calls.length, 0);
     });
   }
@@ -523,7 +671,9 @@ describe("issuer-agent-pension example", () => {
         if (request.url.startsWith("https://api.example.test/")) {
           requests.push(request);
           if (request.method === "GET") {
-            return Response.json(credentialDefinition("pension-credential"));
+            return Response.json(
+              credentialDefinition("pension_credential_v1")
+            );
           }
           if (
             new URL(request.url).pathname === "/v1/openid4vc/issuance/offer"
@@ -564,7 +714,7 @@ describe("issuer-agent-pension example", () => {
           new URL(request.url).pathname,
         ]),
         [
-          ["GET", "/v1/issuer/credential-definitions/pension-credential"],
+          ["GET", "/v1/issuer/credential-definitions/pension_credential_v1"],
           ["POST", "/v1/openid4vc/issuance/offer"],
           ["POST", "/v1/verifications"],
         ]
