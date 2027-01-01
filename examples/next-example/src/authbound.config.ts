@@ -13,6 +13,8 @@ export const authboundConfig: AuthboundConfig = {
     "your-cookie-secret-at-least-32-chars",
   webhookSecret: process.env.AUTHBOUND_WEBHOOK_SECRET,
   apiUrl: process.env.AUTHBOUND_API_URL,
+  // The verify page asks for this policy; the handlers accept no other.
+  allowedPolicies: process.env.NEXT_PUBLIC_AUTHBOUND_POLICY_ID,
   debug: process.env.NODE_ENV === "development",
   cookie: {
     name: "__authbound",

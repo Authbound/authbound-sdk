@@ -63,6 +63,8 @@ export interface CreateTokenOptions {
   assuranceLevel: AssuranceLevel;
   /** Disclosed age claims for `minAge` checks (optional) */
   ageClaims?: Record<string, unknown>;
+  /** The policy the verification ran (optional) */
+  policyId?: string;
   /** Token expiry (default: "7d") */
   expiresIn?: string | number;
 }
@@ -81,6 +83,7 @@ export async function createToken(
     status,
     assuranceLevel,
     ageClaims,
+    policyId,
     expiresIn = DEFAULT_EXPIRY,
   } = options;
 
@@ -98,6 +101,7 @@ export async function createToken(
     status,
     assurance: assuranceLevel,
     ...(ageClaims && { ageClaims }),
+    ...(policyId && { policyId }),
   };
 
   const token = await new jose.EncryptJWT(claims as jose.JWTPayload)
@@ -144,6 +148,8 @@ export async function verifyToken(
         !Array.isArray(payload.ageClaims)
           ? (payload.ageClaims as Record<string, unknown>)
           : undefined,
+      policyId:
+        typeof payload.policyId === "string" ? payload.policyId : undefined,
       iat: payload.iat,
       exp: payload.exp,
     };
@@ -164,6 +170,7 @@ export function claimsToVerificationContext(
     status: claims.status,
     assuranceLevel: claims.assurance,
     ageClaims: claims.ageClaims,
+    ...(claims.policyId ? { policyId: claims.policyId } : {}),
     verificationId: claims.sid,
     userRef: claims.sub,
     expiresAt: new Date(claims.exp * 1000),
@@ -247,6 +254,7 @@ export async function refreshToken(
     status: claims.status,
     assuranceLevel: claims.assurance,
     ageClaims: claims.ageClaims,
+    policyId: claims.policyId,
     expiresIn,
   });
 }

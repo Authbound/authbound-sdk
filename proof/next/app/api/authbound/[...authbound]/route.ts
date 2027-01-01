@@ -6,5 +6,6 @@ export const { GET, POST, DELETE } = createAuthboundHandlers({
   publishableKey: process.env.NEXT_PUBLIC_AUTHBOUND_PK!,
   secret: process.env.AUTHBOUND_SESSION_SECRET!,
   webhookSecret: process.env.AUTHBOUND_WEBHOOK_SECRET!,
+  allowedPolicies: ["pol_age_over_18_eudi_v1"],
   routes: { protected: [{ path: "/dashboard", requirements: { verified: true } }], verify: "/verify", callback: "/api/authbound/webhook" },
 });

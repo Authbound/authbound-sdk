@@ -11,6 +11,7 @@ app.use("/api/authbound", createAuthboundRouter({
   apiUrl: process.env.AUTHBOUND_API_URL!,
   publishableKey: process.env.AUTHBOUND_PUBLISHABLE_KEY!,
   secret: process.env.AUTHBOUND_SESSION_SECRET!,
+  allowedPolicies: "pol_age_over_18_eudi_v1",
   routes: { protected: [], verify: "/verify" },
 }));
 app.listen(3000, () => console.log("server up"));

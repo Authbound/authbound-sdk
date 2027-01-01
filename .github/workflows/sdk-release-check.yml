@@ -64,6 +64,8 @@ jobs:
           - { source: fixed, app: react-express, stream: stall }
           - { source: published, app: react-express, stream: stall }
           - { source: fixed, app: vue-express, stream: phone }
+          - { source: fixed, app: react-express, stream: other-policy }
+          - { source: fixed, app: next, stream: other-policy }
           - { source: published, app: vue-express, stream: phone }
     name: ${{ matrix.source }} ${{ matrix.app }} ${{ matrix.stream }}
     steps:

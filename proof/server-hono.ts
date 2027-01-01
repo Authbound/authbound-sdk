@@ -9,6 +9,7 @@ app.route("/api/authbound", createAuthboundApp({
   apiUrl: process.env.AUTHBOUND_API_URL!,
   publishableKey: process.env.AUTHBOUND_PUBLISHABLE_KEY!,
   secret: process.env.AUTHBOUND_SESSION_SECRET!,
+  allowedPolicies: "pol_age_over_18_eudi_v1",
   routes: { protected: [], verify: "/verify" },
 }));
 serve({ fetch: app.fetch, port: 3000 }, () => console.log("server up"));

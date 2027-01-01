@@ -125,6 +125,8 @@ export interface SetVerificationCookieOptions {
   status: "VERIFIED" | "REJECTED" | "MANUAL_REVIEW_NEEDED" | "PENDING";
   assuranceLevel: "NONE" | "LOW" | "SUBSTANTIAL" | "HIGH";
   ageClaims?: Record<string, unknown>;
+  /** The policy the verification ran. */
+  policyId?: string;
 }
 
 /**
@@ -142,6 +144,7 @@ export async function setVerificationCookie(
     status: sessionData.status,
     assuranceLevel: sessionData.assuranceLevel,
     ageClaims: sessionData.ageClaims,
+    policyId: sessionData.policyId,
     expiresIn: config.cookie?.maxAge ?? getDefaultCookieOptions().maxAge,
   });
 

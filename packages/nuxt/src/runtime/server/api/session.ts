@@ -64,6 +64,12 @@ export default defineEventHandler(async (event) => {
     });
   }
 
+  // The create route runs only the configured policy, so a verification of
+  // another one did not come from this app. Without one configured the create
+  // route refuses, and no pending verification can exist.
+  const policyId =
+    config.authbound?.policyId || config.public.authbound?.policyId;
+
   const client = new AuthboundClient({ apiKey, apiUrl: gatewayUrl });
   const result = await finalizeSessionHandlerKernel({
     request: sessionOriginRequest(event),
@@ -72,6 +78,7 @@ export default defineEventHandler(async (event) => {
     config: {
       // An empty value means not set: same-origin checking, not an empty allow-list.
       allowedOrigins: config.authbound?.allowedOrigins || undefined,
+      ...(policyId ? { allowedPolicies: policyId } : {}),
       trustProxy: config.authbound?.trustProxy,
       debug: config.public.authbound?.debug,
     },

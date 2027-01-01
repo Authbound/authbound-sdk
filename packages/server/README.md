@@ -179,6 +179,7 @@ export const authboundConfig: AuthboundConfig = {
   publishableKey: process.env.NEXT_PUBLIC_AUTHBOUND_PK!,
   secret: process.env.AUTHBOUND_SESSION_SECRET!, // Min 32 characters
   allowedOrigins: [process.env.NEXT_PUBLIC_APP_URL!],
+  allowedPolicies: ["pol_age_over_18_eudi_v1"], // The policies your app verifies with
   webhookSecret: process.env.AUTHBOUND_WEBHOOK_SECRET!,
   routes: {
     protected: [
@@ -300,6 +301,19 @@ same-origin `POST /api/authbound/session` route after the browser observes a
 verified status. That route validates the pending same-origin browser binding,
 fetches the signed verification result with your secret key, and only then sets
 the SDK session cookie.
+
+The browser names the policy when it creates a verification. Set
+`allowedPolicies` to the policy ID, or the list of IDs, your app verifies
+with. The create route then refuses any other policy with `403` and
+`POLICY_NOT_ALLOWED` before it calls the API, and the session route sets no
+session cookie for a verification whose result token names another policy or
+none. An empty string or list is a configuration error. Without the setting,
+the create route accepts any policy the API accepts for your key, so apps
+should set it.
+
+The session records the policy ID from the result token:
+`getVerificationFromCookie` and `getVerificationFromToken` return it as
+`policyId`. Sessions set before this version have none.
 
 The session route accepts a browser request that carries a valid `Origin` and
 `Sec-Fetch-Site: same-origin`, so an app served over HTTPS behind a proxy or
@@ -645,6 +659,7 @@ interface AuthboundConfig {
   
   // Optional
   apiUrl?: string;             // Authbound API host; falls back to AUTHBOUND_API_URL, one is required
+  allowedPolicies?: string | string[]; // Policy IDs the handlers accept; set it
   cookie?: CookieOptions;       // Cookie configuration
   debug?: boolean;             // Enable debug logging
 }

@@ -5,7 +5,8 @@ set -euo pipefail
 source=$1; app=$2; stream=$3; here=$(cd "$(dirname "$0")" && pwd)
 front=${app%%-*}; work=$RUNNER_TEMP/app; cp -r "$here/$front" "$work"; cp "$here"/*.mjs "$work"; [ "$front" = next ] || cp "$here"/*.ts "$work"; cd "$work"
 # 0.6.0 exports no error classes on these entry points.
-if [ "$source" = published ] && [ "$front" != next ]; then sed -i '/MainError/d; s/AuthboundClientError, //' server-express.ts server-hono.ts; fi
+if [ "$source" = published ] && [ "$front" != next ]; then sed -i '/allowedPolicies/d; /MainError/d; s/AuthboundClientError, //' server-express.ts server-hono.ts; fi
+if [ "$source" = published ] && [ "$front" = next ]; then sed -i '/allowedPolicies/d' "app/api/authbound/[...authbound]/route.ts"; fi
 node - "$source" "$front" "$here/tarballs" <<'NODE'
 const { readdirSync, writeFileSync } = require("node:fs");
 const [, , source, front, dir] = process.argv;
@@ -34,6 +35,11 @@ else
 fi
 for _ in $(seq 60); do curl -ksf -o /dev/null "$url" && curl -s -o /dev/null http://localhost:3000/api/authbound/status && break; sleep 1; done
 if [ "$stream" = phone ]; then node screens.mjs "$url" "$RUNNER_TEMP/shots/$source" "$source"; exit; fi
+if [ "$source" = fixed ]; then
+  refused=$(curl -sk -o refused.json -w '%{http_code}' -H 'content-type: application/json' -d '{"policyId":"pol_other_v1"}' "${url}api/authbound/verification"); echo "RESULT other policy: $refused $(cat refused.json)"
+  [ "$refused" = 403 ] && grep -q POLICY_NOT_ALLOWED refused.json || { echo "::error::another policy was accepted"; exit 1; }
+fi
+if [ "$stream" = other-policy ]; then node browser.mjs "$url" 15000 && { echo "::error::session for another policy"; exit 1; } || exit 0; fi
 code=0; node browser.mjs "$url" 45000 $([ "$front" = vue ] && echo auto) || code=$?
 echo "--- server"; tail -20 server.log; echo "--- mock"; sort mock.log | uniq -c | head -20
 if [ "$source" = fixed ]; then exit $code; fi
