@@ -55,7 +55,7 @@ Open `http://localhost:3000`, click **Create wallet offer**, and the server will
 
 ## Run The AltID Age Check Example
 
-[`examples/nextjs-altid-age-check`](./examples/nextjs-altid-age-check) asks Denmark's AltID app to prove a person is 18 or older, using a test key on `https://sandbox.authbound.io`. Its README covers setup, and the [AltID guide](https://docs.authbound.io/verify/altid) explains each step.
+[`examples/nextjs-altid-age-check`](./examples/nextjs-altid-age-check) asks Denmark's AltID app to prove a person is 18 or older, using the secret key and API address of an AltID-enabled project. Its README covers setup, and the [AltID guide](https://docs.authbound.io/verify/altid) explains each step.
 
 ## Issue A Credential Offer
 

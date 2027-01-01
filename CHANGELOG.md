@@ -74,10 +74,11 @@ a new API contract revision, so a self-hosted API must serve it.
 
 ### Deprecated
 
-- `issuer.credentialDefinitions.createDraft()` and `publish()`. Current API
-  deployments publish a definition when it is created and have no drafts: call
-  `create()` with `display`. Both methods will be removed in a future minor
-  release.
+- `issuer.credentialDefinitions.createDraft()` and `publish()`, and `create()`
+  or `update()` with `title` and `rendering` instead of `display`. Current API
+  deployments refuse them: a definition is published when it is created, and
+  there are no drafts. Call `create()` with `display`. All of these will be
+  removed in a future minor release.
 
 ### Examples and documentation
 
