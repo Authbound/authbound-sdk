@@ -12,8 +12,11 @@ const visible = (selector, timeout = 15_000) => page.locator(selector).waitFor({
 
 await attempt("basic issuer", async () => {
   await page.goto("http://localhost:4701/");
+  check("basic issuer shows no wallet link before there is an offer", !(await page.isVisible("#wallet-link")));
   await page.click("#create");
-  check("basic issuer creates its definition and an offer", await visible("#wallet-link"), (await page.textContent("#output")).slice(0, 160).replace(/\s+/g, " "));
+  await page.waitForFunction(() => !document.querySelector("#create").disabled, null, { timeout: 15_000 });
+  const output = await page.textContent("#output");
+  check("basic issuer creates its definition and an offer", output.startsWith("openid-credential-offer://") && (await page.isVisible("#wallet-link")), output.slice(0, 160).replace(/\s+/g, " "));
 });
 await attempt("pension issuer", async () => {
   await page.goto("http://localhost:4702/");

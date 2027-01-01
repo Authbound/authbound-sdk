@@ -46,7 +46,7 @@ createServer((req, res) => {
     return send(res, 200, {
       verification_id: result[1],
       status: "verified",
-      result_token: "result.jwt",
+      result_token: ["e30", Buffer.from(JSON.stringify({ policy_id: "pol_age_over_18_eudi_v1" })).toString("base64url"), "sig"].join("."),
       claims_status: "none",
     });
   }
