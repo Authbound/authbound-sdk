@@ -42,10 +42,11 @@ describe("the log of the single-purpose routes without debug", () => {
 
     expect(response.status).toBe(500);
     expect(await response.text()).not.toContain("markPaid");
-    expect(log).toHaveBeenCalledWith(
-      "[Authbound] Webhook error:",
-      expect.anything()
-    );
+    expect(log).toHaveBeenCalledWith("[Authbound] Webhook error:", {
+      callback: "onVerified",
+      name: "TypeError",
+      message: "order.markPaid is not a function",
+    });
   });
 
   it("says what the API refused, and passes the request ID on", async () => {

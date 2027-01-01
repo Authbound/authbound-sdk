@@ -17,7 +17,11 @@ import {
   resolveApiUrl,
   type SignedVerificationResult,
 } from "./client";
-import { createSafeErrorResponse, logError } from "./error-utils";
+import {
+  createSafeErrorResponse,
+  logError,
+  runAppCallback,
+} from "./error-utils";
 import { toVerifiedSessionFinalization } from "./session-finalization";
 import type {
   AuthboundConfig,
@@ -227,7 +231,8 @@ export async function createVerificationHandlerKernel({
       );
     }
 
-    const userRef = body.customerUserRef ?? (await getUserRef?.());
+    const userRef =
+      body.customerUserRef ?? (await runAppCallback("getUserRef", getUserRef));
 
     const result = await client.verifications.create({
       policyId: body.policyId,
@@ -239,7 +244,11 @@ export async function createVerificationHandlerKernel({
     });
 
     const verificationResponse = toBrowserVerificationResponse(result);
-    await onVerificationCreated?.(verificationResponse);
+    await runAppCallback(
+      "onVerificationCreated",
+      onVerificationCreated,
+      verificationResponse
+    );
 
     if (config.debug) {
       console.log(
@@ -340,7 +349,7 @@ export async function finalizeSessionHandlerKernel({
     }
 
     const userRef = getUserRef
-      ? await getUserRef()
+      ? await runAppCallback("getUserRef", getUserRef)
       : pendingVerification.userRef;
     if (userRef !== pendingVerification.userRef) {
       return errorResponse(
@@ -503,7 +512,11 @@ export async function processWebhookHandlerKernel({
         );
       }
     } else if (validateWebhookSignature) {
-      const isValid = await validateWebhookSignature(rawBody);
+      const isValid = await runAppCallback(
+        "validateWebhookSignature",
+        validateWebhookSignature,
+        rawBody
+      );
       if (!isValid) {
         logError(
           new Error("Invalid webhook signature"),
@@ -592,14 +605,14 @@ export async function processWebhookHandlerKernel({
     // Verification callbacks keep their verification-only event type, so an
     // issuance event goes to its own callback and never reaches them.
     if (event.type === "issuance.failed") {
-      await onIssuanceFailed?.(event);
+      await runAppCallback("onIssuanceFailed", onIssuanceFailed, event);
     } else {
-      await onWebhook?.(event);
+      await runAppCallback("onWebhook", onWebhook, event);
       if (isVerifiedWebhook(event.type)) {
-        await onVerified?.(event);
+        await runAppCallback("onVerified", onVerified, event);
       }
       if (isFailedWebhook(event.type)) {
-        await onFailed?.(event);
+        await runAppCallback("onFailed", onFailed, event);
       }
     }
 
