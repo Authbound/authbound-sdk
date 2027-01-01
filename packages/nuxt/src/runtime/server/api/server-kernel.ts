@@ -147,6 +147,7 @@ export async function returnNuxtKernelResult<TBody>(
       data: {
         code: body.code,
         ...(body.details ? { details: body.details } : {}),
+        ...(body.requestId ? { requestId: body.requestId } : {}),
       },
     });
   }

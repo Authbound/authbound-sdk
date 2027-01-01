@@ -40,6 +40,7 @@ import {
   fetchAuthboundApi,
   getVerificationFromToken,
   type IssuanceWebhookEvent,
+  logError,
   parseWebhookEvent,
   redactSensitiveText,
   resolveApiUrl,
@@ -351,9 +352,7 @@ function summarizeApiError(errorBody: unknown): Record<string, unknown> {
 
   return {
     code:
-      typeof typedErrorBody.code === "string"
-        ? redactSensitiveText(typedErrorBody.code)
-        : undefined,
+      typeof typedErrorBody.code === "string" ? typedErrorBody.code : undefined,
     message:
       typeof typedErrorBody.message === "string"
         ? redactSensitiveText(typedErrorBody.message)
@@ -367,14 +366,18 @@ function summarizeApiError(errorBody: unknown): Record<string, unknown> {
 
 function apiErrorField(
   errorBody: unknown,
-  field: "code" | "message"
+  field: "code" | "message" | "request_id"
 ): string | undefined {
   if (!errorBody || typeof errorBody !== "object") {
     return;
   }
 
   const value = (errorBody as Record<string, unknown>)[field];
-  return typeof value === "string" ? redactSensitiveText(value) : undefined;
+  if (typeof value !== "string") {
+    return;
+  }
+  // A code such as `invalid_token` is not a secret, and developers need it.
+  return field === "message" ? redactSensitiveText(value) : value;
 }
 
 function stationRuntimeErrorBody(
@@ -769,14 +772,18 @@ export function createVerificationRoute(
           apiErrorField(errorBody, "message") ??
           "Failed to create verification";
         const apiErrorCode = apiErrorField(errorBody, "code");
-        if (debug) {
-          console.error("[Authbound] API error:", summarizeApiError(errorBody));
-        }
+        const requestId = apiErrorField(errorBody, "request_id");
+        console.error("[Authbound] API error:", {
+          ...summarizeApiError(errorBody),
+          statusCode: gatewayResponse.status,
+          requestId,
+        });
         return NextResponse.json(
           {
             error: apiErrorMessage,
             code: apiErrorCode,
             message: apiErrorMessage,
+            requestId,
           },
           { status: gatewayResponse.status }
         );
@@ -842,12 +849,7 @@ export function createVerificationRoute(
         );
       }
 
-      if (debug) {
-        console.error(
-          "[Authbound] Verification creation error:",
-          summarizeError(error)
-        );
-      }
+      logError(error, "Verification creation error", debug);
       const hostError = apiHostErrorResponse(error);
       if (hostError) {
         return hostError;
@@ -1301,9 +1303,7 @@ export function createWebhookRoute(
 
       return NextResponse.json({ received: true });
     } catch (error) {
-      if (debug) {
-        console.error("[Authbound] Webhook error:", summarizeError(error));
-      }
+      logError(error, "Webhook error", debug);
       return NextResponse.json(
         { error: "Webhook processing failed" },
         { status: 500 }
@@ -1499,9 +1499,7 @@ export function createStatusRoute(
 
       return NextResponse.json(statusResponse.value);
     } catch (error) {
-      if (debug) {
-        console.error("[Authbound] Status error:", summarizeError(error));
-      }
+      logError(error, "Status error", debug);
       const hostError = apiHostErrorResponse(error);
       if (hostError) {
         return hostError;
@@ -1765,12 +1763,7 @@ export function createSessionRoute(
 
       return response;
     } catch (error) {
-      if (debug) {
-        console.error(
-          "[Authbound] Session finalization error:",
-          summarizeError(error)
-        );
-      }
+      logError(error, "Session finalization error", debug);
       const hostError = apiHostErrorResponse(error);
       if (hostError) {
         return hostError;
