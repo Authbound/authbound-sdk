@@ -2472,6 +2472,11 @@ class CredentialDefinitionsApi {
     return parseApiResponse(PublishedCredentialDefinitionSchema, response);
   }
 
+  /**
+   * @deprecated The API has no drafts and refuses this request. Call
+   * `create()` with `display` instead: it publishes the definition at once.
+   * `createDraft()` will be removed in a future minor release.
+   */
   async createDraft(
     options: CreateCredentialDefinitionDraftOptions
   ): Promise<DraftCredentialDefinition> {
@@ -2500,6 +2505,11 @@ class CredentialDefinitionsApi {
     return parseApiResponse(DraftCredentialDefinitionSchema, response);
   }
 
+  /**
+   * @deprecated The API publishes a definition when it is created and no
+   * longer serves this route. Call `create()` with `display` instead.
+   * `publish()` will be removed in a future minor release.
+   */
   async publish(
     credentialDefinitionId: string,
     options?: { idempotencyKey?: string }
@@ -2519,8 +2529,8 @@ class CredentialDefinitionsApi {
   }
 
   /**
-   * Hosted deployments update a draft; customer-controlled deployments write
-   * a new published version, so the result can be in either lifecycle state.
+   * Publishes a new version of the definition. An older API deployment that
+   * still has drafts can return a draft.
    */
   async update(
     credentialDefinitionId: string,
