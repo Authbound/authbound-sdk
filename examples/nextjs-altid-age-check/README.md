@@ -26,11 +26,13 @@ Then copy `.env.example` to `.env.local` in this folder and fill it in:
 ```env
 AUTHBOUND_SECRET_KEY=sk_test_...
 AUTHBOUND_API_URL=https://sandbox.authbound.io
+# Optional, see below:
+# AUTHBOUND_PROJECT_ID=prj_...
 AUTHBOUND_ALTID_POLICY_ID=pol_age_over_18_altid_test_v1
 AGE_CHECK_COOKIE_SECRET=replace-with-32-random-bytes
 ```
 
-Use a test secret key. `https://sandbox.authbound.io` is the test host and accepts only test keys. `pol_age_over_18_altid_test_v1` accepts the AltID app and the AltID test app; in production use `pol_age_over_18_altid_v1` with a live key and `https://edge.authbound.io`. Generate the cookie secret with `openssl rand -base64 32`.
+Use a test secret key. `https://sandbox.authbound.io` is the test host and accepts only test keys. `pol_age_over_18_altid_test_v1` accepts the AltID app and the AltID test app; in production use `pol_age_over_18_altid_v1` with a live key and `https://edge.authbound.io`. `AUTHBOUND_PROJECT_ID` is optional: with it, the app also checks that each result token was issued to your project (`aud`). Use the `prj_...` ID, not the Project ID (a UUID) on the dashboard's Settings page: on the dashboard's Support page, choose the project, and **Copy support details** lists it as `Control Plane project ID` (test) and `Live Control Plane project ID` (live). Generate the cookie secret with `openssl rand -base64 32`.
 
 ## Run
 
