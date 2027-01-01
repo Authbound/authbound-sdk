@@ -259,6 +259,12 @@ export class AuthboundError extends Error {
   /** HTTP status code if applicable */
   readonly statusCode?: number;
 
+  /**
+   * Code in the body of the server's answer, for example `POLICY_NOT_ALLOWED`.
+   * More exact than `code` when the SDK has no code of its own for the problem.
+   */
+  readonly serverCode?: string;
+
   /** Additional error details for debugging */
   readonly details?: Record<string, unknown>;
 
@@ -279,6 +285,7 @@ export class AuthboundError extends Error {
     message?: string,
     options?: {
       statusCode?: number;
+      serverCode?: string;
       details?: Record<string, unknown>;
       retryable?: boolean;
       retryAfter?: number;
@@ -292,6 +299,7 @@ export class AuthboundError extends Error {
     this.name = "AuthboundError";
     this.code = code;
     this.statusCode = options?.statusCode;
+    this.serverCode = options?.serverCode;
     this.details = options?.details;
     this.retryable = options?.retryable ?? isRetryableCode(code);
     this.retryAfter = options?.retryAfter;
@@ -340,7 +348,8 @@ export class AuthboundError extends Error {
       [key: string]: unknown;
     }
   ): AuthboundError {
-    const code = mapHttpStatusToCode(response.status, body?.code);
+    const serverCode = readServerCode(body);
+    const code = mapHttpStatusToCode(response.status, serverCode);
     const retryAfter = parseRetryAfter(response.headers.get("Retry-After"));
     const extraDetails = Object.fromEntries(
       Object.entries(body ?? {}).filter(
@@ -355,6 +364,8 @@ export class AuthboundError extends Error {
 
     return new AuthboundError(code, body?.message ?? body?.error, {
       statusCode: response.status,
+      serverCode,
+      hint: hintForServerCode(serverCode),
       details:
         Object.keys(extraDetails).length > 0
           ? { ...body?.details, ...extraDetails }
@@ -395,6 +406,7 @@ export class AuthboundError extends Error {
     code: AuthboundErrorCode;
     message: string;
     statusCode?: number;
+    serverCode?: string;
     details?: Record<string, unknown>;
     retryable: boolean;
     retryAfter?: number;
@@ -406,6 +418,7 @@ export class AuthboundError extends Error {
       code: this.code,
       message: this.message,
       statusCode: this.statusCode,
+      serverCode: this.serverCode,
       details: this.details,
       retryable: this.retryable,
       retryAfter: this.retryAfter,
@@ -442,9 +455,37 @@ const GATEWAY_CODE_MAP: Record<string, AuthboundErrorCode> = {
   invalid_token: "token_invalid",
   not_found: "verification_not_found",
   origin_not_allowed: "session_origin_forbidden",
+  POLICY_NOT_ALLOWED: "policy_not_found",
   invalid_policy: "policy_not_found",
   validation_error: "policy_invalid",
 };
+
+/** Nuxt puts the code under `data`, the other frameworks at the top. */
+function readServerCode(body?: {
+  code?: unknown;
+  data?: unknown;
+}): string | undefined {
+  const code = body?.code ?? (body?.data as { code?: unknown } | null)?.code;
+  return typeof code === "string" ? code : undefined;
+}
+
+const SERVER_CODE_HINTS: Record<string, string> = {
+  POLICY_NOT_ALLOWED:
+    "Add this policy to policyId or allowedPolicies in the Authbound options of your server.",
+  VERIFICATION_BINDING_REQUIRED:
+    "The cookie of this verification is missing. Starting a verification in another tab replaces it, and the verification and session routes must be on the origin of the page.",
+};
+
+/**
+ * Hint for a code that only the server knows. The SDK code is then a guess from
+ * the HTTP status, so the hint of that SDK code would mislead.
+ */
+function hintForServerCode(serverCode?: string): string | undefined {
+  if (!serverCode) return;
+  if (SERVER_CODE_HINTS[serverCode]) return SERVER_CODE_HINTS[serverCode];
+  if (isValidErrorCode(serverCode) || GATEWAY_CODE_MAP[serverCode]) return;
+  return `Your server answered with the code ${serverCode}. Look it up at ${DOCS_BASE_URL}/errors.`;
+}
 
 /**
  * Map HTTP status code to AuthboundErrorCode.

@@ -336,7 +336,8 @@ with. The create route then refuses any other policy with `403` and
 session cookie for a verification whose result token names another policy or
 none. An empty string or list is a configuration error. Without the setting,
 the create route accepts any policy the API accepts for your key, so apps
-should set it.
+should set it. In the browser, `error.serverCode` of an `AuthboundError` holds
+this code.
 
 The session records the policy ID from the result token:
 `getVerificationFromCookie` and `getVerificationFromToken` return it as
