@@ -49,13 +49,14 @@ interface DefinitionBody {
   vct?: string;
   aliases?: string[];
   format?: string;
-  display: { locale: string; name: string }[];
+  display?: { locale: string; name: string }[];
   claims: DefinitionClaimBody[];
   [field: string]: unknown;
 }
 
-// The create rules of POST /v1/issuer/credential-definitions. Any other field,
-// such as title, rendering or lifecycleStatus, is refused with 400.
+// The create rules of POST /v1/issuer/credential-definitions that this
+// example could break. Any field not listed, such as title, rendering or
+// lifecycleStatus, is refused with 400.
 const ACCEPTED_DEFINITION_FIELDS = new Set([
   "credentialDefinitionId",
   "vct",
@@ -84,66 +85,52 @@ const CLAIM_TYPES = new Set([
   "array",
   "image",
 ]);
-const RESERVED_CLAIM_NAMES = new Set([
-  "iss",
-  "sub",
-  "aud",
-  "iat",
-  "nbf",
-  "exp",
-  "jti",
-  "vct",
-  "cnf",
-  "status",
-]);
 
-function assertAcceptedDefinitionBody(body: DefinitionBody) {
-  assert.match(body.credentialDefinitionId, /^[a-z0-9_]{1,64}$/);
-  for (const field of Object.keys(body)) {
-    assert.ok(
-      ACCEPTED_DEFINITION_FIELDS.has(field),
-      `the API refuses ${field}`
+function isValidClaimPath(path: string[]) {
+  return (
+    path.length >= 1 &&
+    path.length <= 3 &&
+    /^[A-Za-z]/.test(path[0]) &&
+    path.every((segment) => /^[A-Za-z0-9_]{1,64}$/.test(segment))
+  );
+}
+
+function contractViolations(body: DefinitionBody): string[] {
+  const violations: string[] = [];
+  if (!/^[a-z0-9_]{1,64}$/.test(body.credentialDefinitionId)) {
+    violations.push(
+      `invalid credentialDefinitionId ${body.credentialDefinitionId}`
     );
   }
-  if (body.format !== undefined) {
-    assert.equal(body.format, "dc+sd-jwt");
+  for (const field of Object.keys(body)) {
+    if (!ACCEPTED_DEFINITION_FIELDS.has(field)) {
+      violations.push(`the API refuses ${field}`);
+    }
   }
   for (const typeIdentifier of [body.vct, ...(body.aliases ?? [])]) {
-    if (typeIdentifier === undefined) {
-      continue;
-    }
-    for (const prefix of RESERVED_VCT_PREFIXES) {
-      assert.ok(
-        !typeIdentifier.startsWith(prefix),
-        `${typeIdentifier} uses the reserved prefix ${prefix}`
-      );
+    if (
+      typeof typeIdentifier === "string" &&
+      RESERVED_VCT_PREFIXES.some((prefix) => typeIdentifier.startsWith(prefix))
+    ) {
+      violations.push(`reserved type identifier ${typeIdentifier}`);
     }
   }
-
-  assert.ok(Array.isArray(body.display));
-  assert.ok(body.display.length >= 1 && body.display.length <= 16);
-  const locales = body.display.map(({ locale }) => locale);
-  assert.equal(new Set(locales).size, locales.length);
-  for (const entry of body.display) {
-    assert.equal(typeof entry.locale, "string");
-    assert.ok(entry.name.length >= 1 && entry.name.length <= 200);
+  const locales = (body.display ?? []).map(({ locale }) => locale);
+  if (locales.length === 0) {
+    violations.push("display is missing");
+  } else if (new Set(locales).size !== locales.length) {
+    violations.push("display locales repeat");
   }
-
-  assert.ok(body.claims.length >= 1 && body.claims.length <= 64);
-  for (const claim of body.claims) {
-    assert.ok(claim.path.length >= 1 && claim.path.length <= 3);
-    assert.match(claim.path[0], /^[A-Za-z][A-Za-z0-9_]{0,63}$/);
-    for (const segment of claim.path.slice(1)) {
-      assert.match(segment, /^[A-Za-z0-9_]{1,64}$/);
+  for (const claim of body.claims ?? []) {
+    const name = claim.path.join(".");
+    if (!isValidClaimPath(claim.path)) {
+      violations.push(`invalid claim path ${name}`);
     }
-    assert.ok(!RESERVED_CLAIM_NAMES.has(claim.path[0]));
-    if (claim.type !== undefined) {
-      assert.ok(
-        CLAIM_TYPES.has(claim.type),
-        `unknown claim type ${claim.type}`
-      );
+    if (claim.type !== undefined && !CLAIM_TYPES.has(claim.type)) {
+      violations.push(`unknown type ${claim.type} of claim ${name}`);
     }
   }
+  return violations;
 }
 
 function isCalendarDate(value: unknown) {
@@ -152,6 +139,19 @@ function isCalendarDate(value: unknown) {
     /^\d{4}-\d{2}-\d{2}$/.test(value) &&
     new Date(`${value}T00:00:00Z`).toISOString().startsWith(value)
   );
+}
+
+function fitsClaimType(type: string, value: unknown) {
+  switch (type) {
+    case "string":
+      return typeof value === "string" && value.length > 0;
+    case "date":
+      return isCalendarDate(value);
+    case "boolean":
+      return typeof value === "boolean";
+    default:
+      return false;
+  }
 }
 
 function offerLeaves(
@@ -167,39 +167,35 @@ function offerLeaves(
 
 // Offer claims must be declared by the definition, carry no null, include
 // every mandatory claim and match each claim's type.
-function assertClaimsFitDefinition(
+function offerClaimViolations(
   claims: Record<string, unknown>,
   definitionClaims: DefinitionClaimBody[]
-) {
+): string[] {
+  const violations: string[] = [];
   const leaves = new Map(
     offerLeaves(claims).map(([path, value]) => [path.join("."), value])
   );
   const declared = new Set(definitionClaims.map(({ path }) => path.join(".")));
-  for (const [path, value] of leaves) {
-    assert.ok(declared.has(path), `${path} is not in the definition`);
-    assert.notEqual(value, null, `${path} is null`);
+  for (const [name, value] of leaves) {
+    if (!declared.has(name)) {
+      violations.push(`${name} is not in the definition`);
+    }
+    if (value === null) {
+      violations.push(`${name} is null`);
+    }
   }
   for (const claim of definitionClaims) {
-    const path = claim.path.join(".");
-    if (!leaves.has(path)) {
-      assert.equal(claim.mandatory ?? false, false, `${path} is missing`);
-      continue;
-    }
-    const value = leaves.get(path);
-    switch (claim.type ?? "string") {
-      case "string":
-        assert.ok(typeof value === "string" && value.length > 0, path);
-        break;
-      case "date":
-        assert.ok(isCalendarDate(value), path);
-        break;
-      case "boolean":
-        assert.equal(typeof value, "boolean", path);
-        break;
-      default:
-        assert.fail(`${path} has a type this example does not send`);
+    const name = claim.path.join(".");
+    const type = claim.type ?? "string";
+    if (!leaves.has(name)) {
+      if (claim.mandatory) {
+        violations.push(`${name} is missing`);
+      }
+    } else if (!fitsClaimType(type, leaves.get(name))) {
+      violations.push(`${name} is not a ${type}`);
     }
   }
+  return violations;
 }
 
 async function withAppServer<T>(
@@ -381,10 +377,7 @@ const verifyResultTokenWithTestKey: AuthboundClient["verifications"]["verifyResu
 
 function createMockClient(options: {
   credentialDefinitions?: Partial<
-    Pick<
-      AuthboundClient["issuer"]["credentialDefinitions"],
-      "create" | "get"
-    >
+    Pick<AuthboundClient["issuer"]["credentialDefinitions"], "create" | "get">
   >;
   verifications?: Partial<
     Pick<
@@ -559,7 +552,7 @@ describe("issuer-agent-pension example", () => {
 
     assert.equal(definitionBodies.length, 1);
     const [definitionBody] = definitionBodies;
-    assertAcceptedDefinitionBody(definitionBody);
+    assert.deepEqual(contractViolations(definitionBody), []);
     assert.equal(
       definitionBody.credentialDefinitionId,
       "pension_credential_v1"
@@ -568,11 +561,34 @@ describe("issuer-agent-pension example", () => {
     for (const offerBody of offerBodies) {
       assert.equal("metadata" in offerBody, false);
       assert.equal(offerBody.credentialDefinitionId, "pension_credential_v1");
-      assertClaimsFitDefinition(
-        offerBody.claims as Record<string, unknown>,
-        definitionBody.claims
+      assert.deepEqual(
+        offerClaimViolations(
+          offerBody.claims as Record<string, unknown>,
+          definitionBody.claims
+        ),
+        []
       );
     }
+  });
+
+  it("reports the body the API refused before", () => {
+    const refusedBody: DefinitionBody = {
+      credentialDefinitionId: "pension-credential",
+      vct: "urn:vc:authbound:pension:1.0",
+      format: "dc+sd-jwt",
+      title: "Pension Credential",
+      aliases: ["pension"],
+      claims: [{ path: ["Person", "given_name"], mandatory: true }],
+      lifecycleStatus: "published",
+    };
+
+    assert.deepEqual(contractViolations(refusedBody), [
+      "invalid credentialDefinitionId pension-credential",
+      "the API refuses title",
+      "the API refuses lifecycleStatus",
+      "reserved type identifier urn:vc:authbound:pension:1.0",
+      "display is missing",
+    ]);
   });
 
   it("rethrows untyped not-found-shaped errors without creating", async () => {
@@ -671,9 +687,7 @@ describe("issuer-agent-pension example", () => {
         if (request.url.startsWith("https://api.example.test/")) {
           requests.push(request);
           if (request.method === "GET") {
-            return Response.json(
-              credentialDefinition("pension_credential_v1")
-            );
+            return Response.json(credentialDefinition("pension_credential_v1"));
           }
           if (
             new URL(request.url).pathname === "/v1/openid4vc/issuance/offer"

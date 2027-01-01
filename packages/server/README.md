@@ -112,7 +112,7 @@ const ticket = await authbound.issuer.credentialDefinitions.create({
 
 Definitions are `published` or `archived`; there are no drafts. `update()` writes a new published version. `list()` returns one page at a time: pass `limit` (1 to 100) and the previous page's `nextCursor` as `cursor`, and filter the returned `data` by `lifecycleStatus`.
 
-`createDraft()`, `publish()`, and `create()` or `update()` with `title` and `rendering` instead of `display` are deprecated: the API refuses them. They will be removed in the next minor release.
+`createDraft()`, `publish()`, and `create()` or `update()` with `title` and `rendering` instead of `display` are deprecated: the API refuses them. They will be removed in a future minor release.
 
 `metadata` is authenticated management metadata: wallets never see it and credentials never embed it. Keep secrets and personal data out of display names, claim labels, aliases and metadata.
 

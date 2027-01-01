@@ -175,7 +175,7 @@ Archive a definition only when it should no longer be used:
 await authbound.issuer.credentialDefinitions.archive("pension_credential_v1");
 ```
 
-`createDraft()` and `publish()` are deprecated: the API refuses them. They will be removed in the next minor release.
+`createDraft()` and `publish()` are deprecated: the API refuses them. They will be removed in a future minor release.
 
 ## Manage Issuance Offers
 

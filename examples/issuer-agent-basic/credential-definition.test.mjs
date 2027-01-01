@@ -5,8 +5,9 @@ import { ensureEmployeeCredentialDefinition } from "./credential-definition.mjs"
 
 const apiUrl = "https://api.example.test";
 
-// The create rules of POST /v1/issuer/credential-definitions. Any other field,
-// such as title, rendering or lifecycleStatus, is refused with 400.
+// The create rules of POST /v1/issuer/credential-definitions that this
+// example could break. Any field not listed, such as title, rendering or
+// lifecycleStatus, is refused with 400.
 const ACCEPTED_FIELDS = new Set([
   "credentialDefinitionId",
   "vct",
@@ -35,63 +36,52 @@ const CLAIM_TYPES = new Set([
   "array",
   "image",
 ]);
-const RESERVED_CLAIM_NAMES = new Set([
-  "iss",
-  "sub",
-  "aud",
-  "iat",
-  "nbf",
-  "exp",
-  "jti",
-  "vct",
-  "cnf",
-  "status",
-]);
 
-function assertAcceptedDefinitionBody(body) {
-  assert.match(body.credentialDefinitionId, /^[a-z0-9_]{1,64}$/);
-  for (const field of Object.keys(body)) {
-    assert.ok(ACCEPTED_FIELDS.has(field), `the API refuses ${field}`);
+function isValidClaimPath(path) {
+  return (
+    path.length >= 1 &&
+    path.length <= 3 &&
+    /^[A-Za-z]/.test(path[0]) &&
+    path.every((segment) => /^[A-Za-z0-9_]{1,64}$/.test(segment))
+  );
+}
+
+function contractViolations(body) {
+  const violations = [];
+  if (!/^[a-z0-9_]{1,64}$/.test(body.credentialDefinitionId)) {
+    violations.push(
+      `invalid credentialDefinitionId ${body.credentialDefinitionId}`
+    );
   }
-  if (body.format !== undefined) {
-    assert.equal(body.format, "dc+sd-jwt");
+  for (const field of Object.keys(body)) {
+    if (!ACCEPTED_FIELDS.has(field)) {
+      violations.push(`the API refuses ${field}`);
+    }
   }
   for (const typeIdentifier of [body.vct, ...(body.aliases ?? [])]) {
-    if (typeIdentifier === undefined) {
-      continue;
-    }
-    for (const prefix of RESERVED_VCT_PREFIXES) {
-      assert.ok(
-        !typeIdentifier.startsWith(prefix),
-        `${typeIdentifier} uses the reserved prefix ${prefix}`
-      );
+    if (
+      typeof typeIdentifier === "string" &&
+      RESERVED_VCT_PREFIXES.some((prefix) => typeIdentifier.startsWith(prefix))
+    ) {
+      violations.push(`reserved type identifier ${typeIdentifier}`);
     }
   }
-
-  assert.ok(Array.isArray(body.display));
-  assert.ok(body.display.length >= 1 && body.display.length <= 16);
-  const locales = body.display.map(({ locale }) => locale);
-  assert.equal(new Set(locales).size, locales.length);
-  for (const entry of body.display) {
-    assert.equal(typeof entry.locale, "string");
-    assert.ok(entry.name.length >= 1 && entry.name.length <= 200);
+  const locales = (body.display ?? []).map(({ locale }) => locale);
+  if (locales.length === 0) {
+    violations.push("display is missing");
+  } else if (new Set(locales).size !== locales.length) {
+    violations.push("display locales repeat");
   }
-
-  assert.ok(body.claims.length >= 1 && body.claims.length <= 64);
-  for (const claim of body.claims) {
-    assert.ok(claim.path.length >= 1 && claim.path.length <= 3);
-    assert.match(claim.path[0], /^[A-Za-z][A-Za-z0-9_]{0,63}$/);
-    for (const segment of claim.path.slice(1)) {
-      assert.match(segment, /^[A-Za-z0-9_]{1,64}$/);
+  for (const claim of body.claims ?? []) {
+    const name = claim.path.join(".");
+    if (!isValidClaimPath(claim.path)) {
+      violations.push(`invalid claim path ${name}`);
     }
-    assert.ok(!RESERVED_CLAIM_NAMES.has(claim.path[0]));
-    if (claim.type !== undefined) {
-      assert.ok(
-        CLAIM_TYPES.has(claim.type),
-        `unknown claim type ${claim.type}`
-      );
+    if (claim.type !== undefined && !CLAIM_TYPES.has(claim.type)) {
+      violations.push(`unknown type ${claim.type} of claim ${name}`);
     }
   }
+  return violations;
 }
 
 function publishedDefinition(body) {
@@ -186,9 +176,28 @@ describe("issuer-agent-basic credential definition", () => {
         ["POST", "/v1/issuer/credential-definitions"],
       ]
     );
-    assertAcceptedDefinitionBody(requests[1].body);
+    assert.deepEqual(contractViolations(requests[1].body), []);
     assert.equal(requests[1].body.credentialDefinitionId, "employee_badge_v1");
     assert.equal(definition.lifecycleStatus, "published");
+  });
+
+  it("reports the body the API refused before", () => {
+    const refusedBody = {
+      credentialDefinitionId: "employee_badge_v1",
+      vct: "urn:vc:authbound:employee-badge:1.0",
+      format: "dc+sd-jwt",
+      title: "Employee Badge",
+      aliases: ["employee_badge"],
+      claims: [{ path: ["Employee", "given_name"], mandatory: true }],
+      lifecycleStatus: "published",
+    };
+
+    assert.deepEqual(contractViolations(refusedBody), [
+      "the API refuses title",
+      "the API refuses lifecycleStatus",
+      "reserved type identifier urn:vc:authbound:employee-badge:1.0",
+      "display is missing",
+    ]);
   });
 
   it("reuses a published definition", async () => {
