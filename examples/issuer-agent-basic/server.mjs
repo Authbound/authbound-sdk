@@ -65,6 +65,7 @@ function html() {
       button { font: inherit; padding: 10px 14px; cursor: pointer; }
       pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #f6f8fa; padding: 16px; }
       a { display: inline-block; margin-top: 12px; }
+      a[hidden] { display: none; }
     </style>
   </head>
   <body>

@@ -87,9 +87,7 @@ const authbound = new AuthboundClient({
 
 const definition = await authbound.issuer.credentialDefinitions.create({
   credentialDefinitionId: "employee_badge_v1",
-  vct: "urn:vc:authbound:employee-badge:1.0",
-  format: "dc+sd-jwt",
-  title: "Employee Badge",
+  display: [{ locale: "en", name: "Employee Badge" }],
   claims: [
     { path: ["Employee", "given_name"], mandatory: true },
     { path: ["Employee", "family_name"], mandatory: true },
@@ -112,11 +110,7 @@ const offer = await authbound.openId4Vc.issuance.createOffer({
 console.log(offer.offerUri);
 ```
 
-`authbound.issuer.credentialDefinitions.create()` creates and returns a published definition. Pass its `credentialDefinitionId` to `createOffer`. Published definitions are immutable: create a new credential-definition ID and VCT version for every change.
-
-### Customer-controlled deployments
-
-A customer-controlled deployment takes localized `display` entries instead of `title` and `rendering`, and typed claims with optional `validity` and `uniqueness`. When the options contain `display`, `create()` sends them as given. Without a `vct`, the definition gets a URL under your project's issuer.
+`create()` publishes the definition at once; pass its `credentialDefinitionId` (1 to 64 lowercase letters, digits and underscores) to `createOffer`. Without a `vct`, the definition gets a URL under your project's issuer; a `vct` can't start with a reserved prefix such as `urn:vc:authbound:`. Claims are `string` unless you give a `type`, and `validity` and `uniqueness` are optional:
 
 ```typescript
 const ticket = await authbound.issuer.credentialDefinitions.create({
@@ -136,32 +130,11 @@ const ticket = await authbound.issuer.credentialDefinitions.create({
 });
 ```
 
-`display` cannot be combined with `title` or `rendering`. These deployments have no drafts, so `createDraft()` refuses `display`, and `update()` writes a new published version: it returns a `CredentialDefinition` in either lifecycle state. `list()` returns one page at a time; pass `limit` (1 to 100) and the previous page's `nextCursor` as `cursor`. Hosted deployments refuse `limit` and `cursor`. `lifecycleStatus` filters only on hosted deployments: customer-controlled ones ignore it and list published and archived definitions together, so filter the returned `data` instead.
+Definitions are `published` or `archived`; there are no drafts. `update()` writes a new published version. `list()` returns one page at a time: pass `limit` (1 to 100) and the previous page's `nextCursor` as `cursor`, and filter the returned `data` by `lifecycleStatus`.
 
-For intentional staging, create and inspect a draft you own before publishing it:
+`createDraft()`, `publish()`, and `create()` or `update()` with `title` and `rendering` instead of `display` are deprecated: the API refuses them. They will be removed in a future minor release.
 
-```typescript
-const draft = await authbound.issuer.credentialDefinitions.createDraft({
-  credentialDefinitionId: "employee_badge_v2",
-  vct: "urn:vc:authbound:employee-badge:2.0",
-  format: "dc+sd-jwt",
-  title: "Employee Badge v2",
-  claims: [
-    { path: ["Employee", "given_name"], mandatory: true },
-    { path: ["Employee", "family_name"], mandatory: true },
-    { path: ["Employee", "employee_number"], mandatory: true },
-  ],
-});
-
-await authbound.issuer.credentialDefinitions.publish(
-  draft.credentialDefinitionId,
-  { idempotencyKey: "publish:employee_badge_v2:v1" }
-);
-```
-
-Use `authbound.issuer.credentialDefinitions.list({ lifecycleStatus: "draft" })` only for discovery and inspection. Do not bulk-publish discovered drafts; only a runnable service that owns the exact complete definition may publish its known draft. An archived definition requires a new credential-definition ID and VCT version.
-
-`metadata` is authenticated management metadata, not wallet-discoverable issuer or credential metadata. Do not put secrets or personal data in definition titles, aliases, labels, rendering, or metadata. `rendering` accepts six-digit colors and Authbound-owned presets only, not arbitrary SVG, HTML, CSS, or customer templates.
+`metadata` is authenticated management metadata: wallets never see it and credentials never embed it. Keep secrets and personal data out of display names, claim labels, aliases and metadata.
 
 ## Verification Policies
 
@@ -342,10 +315,15 @@ The session records the policy ID from the result token:
 `getVerificationFromCookie` and `getVerificationFromToken` return it as
 `policyId`. Sessions set before this version have none.
 
-Set `allowedOrigins` to your public app origin when the route runs behind a
-proxy or container URL. If you want the SDK to derive the public origin from
-`Forwarded` or `X-Forwarded-*` headers instead, set `trustProxy: true` only when
-those headers are supplied by infrastructure you control.
+The session route accepts a browser request that carries a valid `Origin` and
+`Sec-Fetch-Site: same-origin`, so an app served over HTTPS behind a proxy or
+container URL needs no extra setting in current browsers. A request without
+`Sec-Fetch-Site` is checked against the origin the route sees: older browsers do
+not send it, and browsers leave it out on plain HTTP pages other than localhost.
+For those, set `allowedOrigins` to your public app origin; when it is set, only
+the listed origins are accepted. If you want the SDK to derive the public origin
+from `Forwarded` or `X-Forwarded-*` headers instead, set `trustProxy: true` only
+when those headers are supplied by infrastructure you control.
 
 Express apps must preserve the raw JSON body before mounting the Authbound
 router so webhook signatures are verified against the exact payload bytes:

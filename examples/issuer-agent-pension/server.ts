@@ -53,8 +53,7 @@ class DemoRequestError extends Error {
   }
 }
 
-const pensionCredentialDefinitionId = "pension-credential";
-const pensionVerificationPolicyId = "pol_authbound_pension_v1";
+const pensionCredentialDefinitionId = "pension_credential_v1";
 const verificationSessionTtlMs = 15 * 60 * 1000;
 const terminalVerificationStatuses = new Set([
   "failed",
@@ -156,6 +155,17 @@ function getPublishableKey() {
   return publishableKey;
 }
 
+function getPensionPolicyId() {
+  const policyId = process.env.AUTHBOUND_PENSION_POLICY_ID;
+  if (!policyId) {
+    throw new Error(
+      "AUTHBOUND_PENSION_POLICY_ID is required to verify: create a policy for the pension credential in your project and set its ID"
+    );
+  }
+
+  return policyId;
+}
+
 async function createOffer(slug: string, createClient: CreateClient) {
   const selected = await selectedCredential(slug);
   const authboundClient = await createClient();
@@ -204,9 +214,10 @@ async function createVerification(
   sessions: VerificationSessionStore,
   createClient: CreateClient
 ) {
+  const policyId = getPensionPolicyId();
   const authboundClient = await createClient();
   const verification = await createPensionVerificationRequest(authboundClient, {
-    policyId: pensionVerificationPolicyId,
+    policyId,
   });
   const browserVerification = toBrowserVerificationResponse(verification);
   const handoff = browserVerification.authorizationRequestUrl;

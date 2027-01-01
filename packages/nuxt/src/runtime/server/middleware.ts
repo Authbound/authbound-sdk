@@ -35,14 +35,18 @@ function matchesAny(path: string, routes: string[]): boolean {
 }
 
 /**
- * Default paths that should always be public.
+ * Default paths that should always be public, with Nuxt's build assets.
  */
-const DEFAULT_PUBLIC_PATHS = [
-  "/_nuxt",
-  "/api/authbound",
-  "/favicon.ico",
-  "/__nuxt_error",
-];
+const DEFAULT_PUBLIC_PATHS = ["/_nuxt/*", "/favicon.ico", "/__nuxt_error"];
+
+/**
+ * The routes the module registers, by method. Only these are public, not the
+ * whole prefix: an app can have protected routes of its own under it.
+ */
+const MODULE_ROUTES: Record<string, RegExp | undefined> = {
+  POST: /^\/api\/authbound\/(?:verification|session|webhook|stations\/[^/]+\/entry)$/,
+  GET: /^\/api\/authbound\/stations\/[^/]+\/(?:(?:display|operator)(?:\/events\/sse)?|verifications\/[^/]+\/disclosure)$/,
+};
 
 const DEFAULT_COOKIE_NAME = "__authbound";
 
@@ -68,7 +72,10 @@ export default defineEventHandler(async (event) => {
   }
 
   // Skip default public paths
-  if (matchesAny(path, DEFAULT_PUBLIC_PATHS)) {
+  if (
+    matchesAny(path, DEFAULT_PUBLIC_PATHS) ||
+    MODULE_ROUTES[event.method]?.test(path)
+  ) {
     return;
   }
 
@@ -99,8 +106,9 @@ export default defineEventHandler(async (event) => {
   const baseCookieName = authboundConfig.cookieName ?? DEFAULT_COOKIE_NAME;
   const cookieName = getSecureCookieName(baseCookieName);
   const sessionCookie = getCookie(event, cookieName);
+  // Nuxt can store an unset runtime config value as "".
   const sessionSecret =
-    authboundConfig.sessionSecret ?? process.env.AUTHBOUND_SESSION_SECRET;
+    authboundConfig.sessionSecret || process.env.AUTHBOUND_SESSION_SECRET;
 
   if (sessionCookie) {
     if (sessionSecret) {

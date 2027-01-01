@@ -57,7 +57,7 @@ export default defineNuxtPlugin({
       } catch (error) {
         console.error("[Authbound] Failed to create client:", error);
       }
-    } else if (rawPublishableKey) {
+    } else if (rawPublishableKey && !isPublishableKey(rawPublishableKey)) {
       console.error(
         "[Authbound] Invalid publishable key format. Expected pk_live_... or pk_test_..."
       );

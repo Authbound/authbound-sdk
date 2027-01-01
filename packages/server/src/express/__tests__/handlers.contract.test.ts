@@ -415,7 +415,6 @@ describe("Express Authbound router contract", () => {
           method: "POST",
           headers: {
             origin,
-            "sec-fetch-site": "same-origin",
             "x-forwarded-proto": "https",
           },
           body: {
