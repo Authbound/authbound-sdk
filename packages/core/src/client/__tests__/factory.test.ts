@@ -406,9 +406,18 @@ describe("createClient", () => {
     });
 
     it("do not include a healthy open stream, which never polls", async () => {
+      const encoder = new TextEncoder();
       const calls = stubStatusTransports(() => ({
         ok: true,
-        body: new ReadableStream(),
+        body: new ReadableStream({
+          start(controller) {
+            controller.enqueue(encoder.encode(": connected\n\n"));
+            setInterval(
+              () => controller.enqueue(encoder.encode(": keep-alive\n\n")),
+              30_000
+            );
+          },
+        }),
       }));
       const cleanup = subscribe({});
 

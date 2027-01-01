@@ -39,6 +39,14 @@
  * ```
  */
 
+// Error classes an application meets through these handlers. They are the
+// same classes as in the root entry point, so `instanceof` holds across both.
+export {
+  BrowserVerificationResponseError,
+  BrowserWalletUrlError,
+} from "../core/browser-verification";
+export { ClaimsUnavailableError } from "../core/claims-digest";
+export { AuthboundClientError } from "../core/client";
 // Re-export error utilities
 export {
   createSafeErrorResponse,
@@ -55,6 +63,7 @@ export {
   refreshToken,
   verifyToken,
 } from "../core/jwt";
+export { ResultTokenVerificationError } from "../core/result-token";
 // Re-export core types for convenience
 export type {
   AnyWebhookEvent,

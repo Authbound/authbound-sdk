@@ -60,9 +60,11 @@ export interface VerifyResultTokenOptions {
   /** The verification the token must be about (`sub`). Required. */
   verificationId: string;
   /**
-   * Your Authbound project ID (`aud`). Optional: Authbound signs a result
-   * token only for the project that owns its verification, so the required
-   * `verificationId` check already pins the project.
+   * The `prj_...` ID of your Authbound project (`aud`), which can differ
+   * between test and live, and is not the UUID on the dashboard's Settings page.
+   * Optional: Authbound signs a result token only for the project that owns its
+   * verification, so the required `verificationId` check already pins the
+   * project.
    */
   audience?: string | undefined;
 }

@@ -30,6 +30,8 @@ AUTHBOUND_SECRET_KEY=sk_test_...
 NEXT_PUBLIC_AUTHBOUND_PK=pk_test_...
 AUTHBOUND_SESSION_SECRET=at-least-32-random-characters
 AUTHBOUND_WEBHOOK_SECRET=whsec_...
+NEXT_PUBLIC_AUTHBOUND_POLICY_ID=pol_...
+NEXT_PUBLIC_APP_URL=https://...
 ```
 
 Create one catch-all route:
@@ -44,6 +46,7 @@ export const { GET, POST, DELETE } = createAuthboundHandlers({
   publishableKey: process.env.NEXT_PUBLIC_AUTHBOUND_PK!,
   secret: process.env.AUTHBOUND_SESSION_SECRET!,
   allowedOrigins: [process.env.NEXT_PUBLIC_APP_URL!],
+  allowedPolicies: [process.env.NEXT_PUBLIC_AUTHBOUND_POLICY_ID!],
   webhookSecret: process.env.AUTHBOUND_WEBHOOK_SECRET!,
   routes: {
     protected: [{ path: "/dashboard", requirements: { verified: true } }],
@@ -81,8 +84,9 @@ export default function VerifyPage() {
 The browser creates a verification, subscribes to status, then calls
 `POST /api/authbound/session` after `verified`. The session route validates the
 pending same-origin binding, fetches the signed result with your secret key, and
-sets the SDK cookie. Webhooks are for backend reconciliation and require
-`AUTHBOUND_WEBHOOK_SECRET` by default.
+sets the SDK cookie. With `allowedPolicies` set, both routes refuse a
+verification of any other policy. Webhooks are for backend reconciliation and
+require `AUTHBOUND_WEBHOOK_SECRET` by default.
 
 The single-purpose route factories (`createVerificationRoute`,
 `createStatusRoute`, `createSessionRoute` and the station routes) read
