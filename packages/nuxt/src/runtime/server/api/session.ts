@@ -34,8 +34,10 @@ export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig();
   const body = await readBody(event);
 
+  // Nuxt can store an unset runtime config value as "", so an empty value
+  // falls back to the environment like a missing one.
   const sessionSecret =
-    config.authbound?.sessionSecret ?? process.env.AUTHBOUND_SESSION_SECRET;
+    config.authbound?.sessionSecret || process.env.AUTHBOUND_SESSION_SECRET;
 
   if (!sessionSecret) {
     throw createError({
@@ -52,7 +54,7 @@ export default defineEventHandler(async (event) => {
     : null;
 
   const gatewayUrl = authboundApiUrl(config.public.authbound?.apiUrl);
-  const apiKey = config.authbound?.apiKey ?? process.env.AUTHBOUND_SECRET_KEY;
+  const apiKey = config.authbound?.apiKey || process.env.AUTHBOUND_SECRET_KEY;
 
   if (!apiKey) {
     throw createError({
@@ -68,7 +70,8 @@ export default defineEventHandler(async (event) => {
     requestBody: body,
     pendingVerification,
     config: {
-      allowedOrigins: config.authbound?.allowedOrigins,
+      // An empty value means not set: same-origin checking, not an empty allow-list.
+      allowedOrigins: config.authbound?.allowedOrigins || undefined,
       trustProxy: config.authbound?.trustProxy,
       debug: config.public.authbound?.debug,
     },

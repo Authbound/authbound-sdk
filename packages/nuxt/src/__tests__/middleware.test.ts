@@ -152,4 +152,93 @@ describe("authbound Nuxt middleware", () => {
     }
     expect(serializedLogs).toContain("[redacted]");
   });
+
+  describe("without protectedRoutes", () => {
+    const protectAll = () => {
+      runtimeConfig.current = {
+        authbound: {
+          cookieName: "__authbound",
+          middleware: true,
+          publicRoutes: [],
+        },
+        public: {
+          authbound: {
+            debug: false,
+            verifyPath: "/verify",
+          },
+        },
+      };
+    };
+
+    it.each([
+      "/api/authbound/verification",
+      "/api/authbound/session",
+      "/api/authbound/stations/stn_1/display/events/sse",
+      "/_nuxt/@vite/client",
+      "/_nuxt/pages/index.vue",
+      "/_nuxt/builds/meta/dev",
+    ])("lets %s through", async (path) => {
+      protectAll();
+      const event = createEvent(path);
+
+      await middleware(event as never);
+
+      expect(event.node.res.statusCode).toBe(200);
+      expect(event.node.res.getHeader("location")).toBeUndefined();
+    });
+
+    it.each([
+      "/",
+      "/api/authboundX",
+      "/api/authbound-admin/users",
+      "/api/other",
+      "/_nuxtX",
+    ])("redirects %s to the verify page", async (path) => {
+      protectAll();
+      const event = createEvent(path);
+
+      await middleware(event as never);
+
+      expect(event.node.res.statusCode).toBe(302);
+      expect(event.node.res.getHeader("location")).toBe(
+        `http://example.test/verify?returnTo=${encodeURIComponent(path)}`
+      );
+    });
+  });
+
+  it("falls back to AUTHBOUND_SESSION_SECRET when the runtime config value is empty", async () => {
+    runtimeConfig.current = {
+      authbound: {
+        cookieName: "__authbound",
+        middleware: true,
+        publicRoutes: [],
+        sessionSecret: "",
+      },
+      public: {
+        authbound: {
+          debug: false,
+          verifyPath: "/verify",
+        },
+      },
+    };
+    vi.stubEnv("AUTHBOUND_SESSION_SECRET", "env-session-secret");
+    mockedVerifyToken.mockResolvedValue({
+      exp: Math.floor(Date.now() / 1000) + 60,
+      status: "VERIFIED",
+    });
+
+    const event = createEvent("/", "__authbound=valid");
+
+    try {
+      await middleware(event as never);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+
+    expect(mockedVerifyToken).toHaveBeenCalledWith(
+      "valid",
+      "env-session-secret"
+    );
+    expect(event.node.res.statusCode).toBe(200);
+  });
 });

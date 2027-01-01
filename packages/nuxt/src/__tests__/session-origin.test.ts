@@ -224,4 +224,114 @@ describe("Nuxt session origin handling", () => {
     );
     expect(fetch).not.toHaveBeenCalled();
   });
+
+  describe("allowedOrigins", () => {
+    const sameOriginRequest = {
+      cookie: "__authbound_pending=pending-token",
+      host: "app.example.com",
+      origin: "http://app.example.com",
+      "sec-fetch-site": "same-origin",
+    };
+
+    beforeEach(async () => {
+      const actual =
+        await vi.importActual<typeof import("@authbound/server")>(
+          "@authbound/server"
+        );
+      authboundServer.finalizeSessionHandlerKernel.mockImplementation(
+        actual.finalizeSessionHandlerKernel as never
+      );
+    });
+
+    afterEach(() => {
+      authboundServer.finalizeSessionHandlerKernel.mockReset();
+    });
+
+    // Nuxt can store an unset runtime config value as "".
+    it("treats an empty value as not set and accepts a same-origin request", async () => {
+      runtimeConfig.current.authbound = {
+        ...runtimeConfig.current.authbound,
+        allowedOrigins: "",
+      };
+
+      await expect(
+        sessionHandler(createEvent(sameOriginRequest) as never)
+      ).resolves.toMatchObject({ isVerified: true, status: "verified" });
+    });
+
+    it("treats an empty value as not set and refuses a cross-origin request", async () => {
+      runtimeConfig.current.authbound = {
+        ...runtimeConfig.current.authbound,
+        allowedOrigins: "",
+      };
+
+      await expect(
+        sessionHandler(
+          createEvent({
+            ...sameOriginRequest,
+            origin: "http://evil.example",
+            "sec-fetch-site": "cross-site",
+          }) as never
+        )
+      ).rejects.toMatchObject({
+        data: { code: "CROSS_ORIGIN_FORBIDDEN" },
+        statusCode: 403,
+      });
+    });
+
+    it.each([
+      ["a string", "https://app.example.com"],
+      ["an array", ["https://other.example", "https://app.example.com"]],
+    ])("accepts only the listed origins when given as %s", async (_label, allowedOrigins) => {
+      runtimeConfig.current.authbound = {
+        ...runtimeConfig.current.authbound,
+        allowedOrigins,
+      };
+
+      await expect(
+        sessionHandler(
+          createEvent({
+            ...sameOriginRequest,
+            host: "internal.example",
+            origin: "https://app.example.com",
+          }) as never
+        )
+      ).resolves.toMatchObject({ isVerified: true });
+      await expect(
+        sessionHandler(createEvent(sameOriginRequest) as never)
+      ).rejects.toMatchObject({
+        data: { code: "CROSS_ORIGIN_FORBIDDEN" },
+        statusCode: 403,
+      });
+    });
+  });
+
+  it("falls back to the environment when the secrets in the runtime config are empty", async () => {
+    runtimeConfig.current.authbound = {
+      ...runtimeConfig.current.authbound,
+      apiKey: "",
+      sessionSecret: "",
+      trustProxy: true,
+    };
+    vi.stubEnv("AUTHBOUND_SECRET_KEY", `sk_test_${"e".repeat(32)}`);
+    vi.stubEnv("AUTHBOUND_SESSION_SECRET", "env-session-secret");
+
+    await expect(
+      sessionHandler(
+        createEvent({
+          cookie: "__authbound_pending=pending-token",
+          host: "app.example.com",
+          origin: "http://app.example.com",
+        }) as never
+      )
+    ).resolves.toMatchObject({ isVerified: true });
+    expect(authboundServer.getVerificationFromToken).toHaveBeenCalledWith(
+      "pending-token",
+      "env-session-secret"
+    );
+    expect(authboundServer.AuthboundClient).toHaveBeenCalledWith({
+      apiKey: `sk_test_${"e".repeat(32)}`,
+      apiUrl: "https://api.authbound.test",
+    });
+  });
 });

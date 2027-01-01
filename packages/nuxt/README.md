@@ -30,10 +30,22 @@ Without one the server routes answer `500` with `data.code: "MISSING_API_URL"`
 (`INVALID_API_URL` for a value that is not an absolute http(s) URL), and `502`
 with `data.code: "NETWORK_ERROR"` when the host cannot be reached.
 
+By default the module's server middleware protects every page: a request
+without a verified session is redirected to `verifyPath` (default `/verify`)
+with a `returnTo` query parameter. Your app provides that page, for example with
+the auto-imported `<AuthboundVerificationWall />` or `useVerification()`. List
+pages that stay open in `publicRoutes`, or set `protectedRoutes` to protect only
+those. The module's own routes under `/api/authbound/` and Nuxt's build assets
+under `/_nuxt/` are always open. Set `middleware: false` to protect pages
+yourself.
+
 The module exposes the SDK verification and session routes under
 `/api/authbound`. After the browser observes a verified status, the session route
 validates the pending same-origin binding and fetches the signed result with your
-secret key before setting the SDK cookie.
+secret key before setting the SDK cookie. Without `allowedOrigins` it accepts
+only requests from the app's own origin; set `allowedOrigins` to the public
+origin(s) when the app runs behind a proxy that changes the host, or use
+`trustProxy`.
 
 SDK-managed sessions require the Web Locks API. Same-origin tabs serialize browser session mutations under a lock keyed by the resolved endpoint origin. For browsers or embedded webviews without `navigator.locks`, or when several origins share a parent-domain cookie, set `sessionMode: "manual"` and coordinate session creation on your server.
 
