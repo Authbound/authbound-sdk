@@ -93,7 +93,12 @@ value that is not an absolute http(s) URL), and `502` with
 
 SDK-managed sessions require the Web Locks API. Same-origin tabs serialize browser session mutations under a lock keyed by the resolved endpoint origin. For browsers or embedded webviews without `navigator.locks`, or when several origins share a parent-domain cookie, set `sessionMode="manual"` and coordinate session creation on your server.
 
-Set `allowedOrigins` to your public app origin when the route runs behind a
-proxy or container URL. If you want the SDK to derive the public origin from
-`Forwarded` or `X-Forwarded-*` headers instead, set `trustProxy: true` only when
-those headers are supplied by infrastructure you control.
+The session route accepts a browser request that carries a valid `Origin` and
+`Sec-Fetch-Site: same-origin`, so an app served over HTTPS behind a proxy or
+container URL needs no extra setting in current browsers. Browsers that do not
+send `Sec-Fetch-Site`, and pages served over plain HTTP, are checked against the
+origin the route sees. For those, set `allowedOrigins` to your public app
+origin; when it is set, only the listed origins are accepted. If you want the
+SDK to derive the public origin from `Forwarded` or `X-Forwarded-*` headers
+instead, set `trustProxy: true` only when those headers are supplied by
+infrastructure you control.

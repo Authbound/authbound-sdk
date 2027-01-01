@@ -1226,7 +1226,6 @@ describe("Next.js server debug logging", () => {
         headers: {
           "content-type": "application/json",
           origin: "https://playground.authbound.io",
-          "sec-fetch-site": "same-origin",
           "x-forwarded-host": "playground.authbound.io",
           "x-forwarded-proto": "https",
         },
@@ -1260,7 +1259,6 @@ describe("Next.js server debug logging", () => {
           "content-type": "application/json",
           host: "playground.authbound.io",
           origin: "https://playground.authbound.io",
-          "sec-fetch-site": "same-origin",
           "x-forwarded-proto": "https",
         },
         body: JSON.stringify({

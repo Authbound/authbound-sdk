@@ -160,7 +160,8 @@ export function isSameOriginSessionRequest(
   request: SessionOriginRequest,
   options: SessionOriginOptions = {}
 ): boolean {
-  if (request.headers.get("sec-fetch-site")?.toLowerCase() === "cross-site") {
+  const fetchSite = request.headers.get("sec-fetch-site")?.toLowerCase();
+  if (fetchSite === "cross-site") {
     return false;
   }
 
@@ -173,6 +174,12 @@ export function isSameOriginSessionRequest(
   const configuredOrigins = normalizeAllowedOrigins(options.allowedOrigins);
   if (configuredOrigins) {
     return configuredOrigins.has(origin);
+  }
+
+  // Only the browser sets Sec-Fetch-Site, and it compares the origins as the
+  // browser saw them, before a proxy rewrote the scheme or host.
+  if (fetchSite === "same-origin") {
+    return true;
   }
 
   return publicRequestOrigin(request, options) === origin;
