@@ -461,11 +461,14 @@ attestation.
 `verifyResultToken` checks the ES256 signature against the deployment's
 `/v1/jwks`, the issuer, that `sub` is this verification, and `exp`.
 `verificationId` is required: without it a valid token for any verification
-would pass. Pass `audience` (your project ID) to check `aud` as well; Authbound
-signs a result token only for the project that owns the verification, so the
-`sub` check already pins it to your project. Result tokens are valid for one
-hour from each read. Set `resultIssuer` on the client when your deployment's
-`iss` is not the origin of `apiUrl`.
+would pass. Pass `audience` to check `aud` as well; Authbound signs a result
+token only for the project that owns the verification, so the `sub` check
+already pins it to your project. `aud` is the `prj_...` ID of the project in the
+key's mode, not the Project ID (a UUID) on the dashboard's Settings page:
+**Copy support details** on the dashboard's Support page lists it as
+`Control Plane project ID` (test) and `Live Control Plane project ID` (live).
+Result tokens are valid for one hour from each read. Set `resultIssuer` on the
+client when your deployment's `iss` is not the origin of `apiUrl`.
 
 A failed check throws `ResultTokenVerificationError` whose `reason` names it:
 `unknown_key` (the token was most likely issued by another Authbound host than
