@@ -94,11 +94,13 @@ async function readAgeOutcome(verificationId: string): Promise<AgeCheckState> {
   }
 
   try {
-    // Checks the signature against /v1/jwks, plus the issuer, subject and expiry.
+    // Checks the signature against /v1/jwks, plus the issuer, subject, expiry
+    // and, when AUTHBOUND_PROJECT_ID is set, the audience.
     const token = await authbound().verifications.verifyResultToken(
       result.resultToken,
       {
         verificationId,
+        audience: process.env.AUTHBOUND_PROJECT_ID || undefined,
       }
     );
     if (token.payload.status !== "verified") return "result_invalid";

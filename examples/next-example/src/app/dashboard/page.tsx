@@ -23,7 +23,10 @@ async function readVerifiedClaims(verificationId: string) {
     }
     const resultToken = await client.verifications.verifyResultToken(
       result.resultToken,
-      { verificationId }
+      {
+        verificationId,
+        audience: process.env.AUTHBOUND_PROJECT_ID || undefined,
+      }
     );
     const digestVerified = await verifyClaimsDigest(
       result.claims,
