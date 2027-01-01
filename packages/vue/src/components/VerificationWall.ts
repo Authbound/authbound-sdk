@@ -268,7 +268,10 @@ export const VerificationWall = defineComponent({
                   deepLink: deepLink.value ?? undefined,
                   walletHandoffKind: walletHandoffKind.value ?? undefined,
                   class: "ab-wall__button ab-wall__button--primary",
-                  style: buttonStyle.value,
+                  style: {
+                    ...buttonStyle.value,
+                    marginBottom: "var(--ab-space-6, 1.5rem)",
+                  },
                 }),
               ]
             : []),
