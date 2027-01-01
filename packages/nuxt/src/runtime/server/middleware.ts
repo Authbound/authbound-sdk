@@ -35,11 +35,12 @@ function matchesAny(path: string, routes: string[]): boolean {
 }
 
 /**
- * Default paths that should always be public.
+ * Default paths that should always be public: Nuxt's build assets and the
+ * module's own routes, including everything below them.
  */
 const DEFAULT_PUBLIC_PATHS = [
-  "/_nuxt",
-  "/api/authbound",
+  "/_nuxt/*",
+  "/api/authbound/*",
   "/favicon.ico",
   "/__nuxt_error",
 ];
@@ -99,8 +100,9 @@ export default defineEventHandler(async (event) => {
   const baseCookieName = authboundConfig.cookieName ?? DEFAULT_COOKIE_NAME;
   const cookieName = getSecureCookieName(baseCookieName);
   const sessionCookie = getCookie(event, cookieName);
+  // Nuxt can store an unset runtime config value as "".
   const sessionSecret =
-    authboundConfig.sessionSecret ?? process.env.AUTHBOUND_SESSION_SECRET;
+    authboundConfig.sessionSecret || process.env.AUTHBOUND_SESSION_SECRET;
 
   if (sessionCookie) {
     if (sessionSecret) {
